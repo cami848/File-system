@@ -1,3 +1,354 @@
-int main() {
-  return 0;
+/*
+Name: Camille Lopez
+Date: 02/08/2026
+Description: This program implements a pipe shell.
+*/
+
+#include "fs.h"
+#include "libparser.h"
+#include "vfs.h"
+#include <fcntl.h>
+#include <pwd.h>
+#include <readline/history.h>
+#include <readline/readline.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define ANSI_COLOR_RED "\x1b[31m"
+#define ANSI_COLOR_GREEN "\x1b[32m"
+#define ANSI_COLOR_YELLOW "\x1b[33m"
+#define ANSI_COLOR_BLUE "\x1b[34m"
+#define ANSI_COLOR_LIGHT_BLUE "\x1b[94m"
+#define ANSI_COLOR_MAGENTA "\x1b[35m"
+#define ANSI_COLOR_WHITE "\x1b[97m"
+#define ANSI_COLOR_CYAN "\x1b[36m"
+#define ANSI_COLOR_LIGHT_GREEN "\x1b[92m"
+#define ANSI_COLOR_BROWN "\x1b[33m"
+#define ANSI_COLOR_RESET "\x1b[0m"
+
+// Readline-safe versions: \001...\002 hides escape bytes from cursor math
+#define RL_COLOR_WHITE "\001\x1b[97m\002"
+#define RL_COLOR_CYAN "\001\x1b[36m\002"
+#define RL_COLOR_RESET "\001\x1b[0m\002"
+
+/**
+ * Function to free the memory in *cmd
+ * @param cmd  Pointer to a struct Cmd object
+ * @return void
+ */
+void free_cmd(struct Cmd *cmd) {
+  // Frees cmd1_argv
+  if (cmd->cmd1_argv) {
+    for (int i = 0; cmd->cmd1_argv[i]; i++) {
+      free(cmd->cmd1_argv[i]);
+    }
+    free(cmd->cmd1_argv);
+    cmd->cmd1_argv = NULL;
+  }
+  // Frees cmd2_argv
+  if (cmd->cmd2_argv) {
+    for (int i = 0; cmd->cmd2_argv[i]; i++) {
+      free(cmd->cmd2_argv[i]);
+    }
+    free(cmd->cmd2_argv);
+    cmd->cmd2_argv = NULL;
+  }
+  // Frees cmd1_fds
+  for (int i = 0; i < 3; i++) {
+    if (cmd->cmd1_fds[i]) {
+      free(cmd->cmd1_fds[i]);
+      cmd->cmd1_fds[i] = NULL;
+    }
+  }
+  // Frees cmd2_fds
+  for (int i = 0; i < 3; i++) {
+    if (cmd->cmd2_fds[i]) {
+      free(cmd->cmd2_fds[i]);
+      cmd->cmd2_fds[i] = NULL;
+    }
+  }
+}
+
+/**
+ * Function handles redirects for first command
+ * @param cmd  Pointer to a struct Cmd object
+ * @return void
+ */
+void redirection_cmd1(struct Cmd *cmd) {
+  int fd;
+  // stdin <
+  if (cmd->cmd1_fds[0] != NULL) {
+    fd = open(cmd->cmd1_fds[0], O_RDONLY);
+    if (fd < 0) {
+      perror(cmd->cmd1_fds[0]);
+      exit(1);
+    }
+    dup2(fd, STDIN_FILENO);
+    close(fd);
+  }
+
+  // stdout 1>
+  if (cmd->cmd1_fds[1] != NULL) {
+    fd = open(cmd->cmd1_fds[1], O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) {
+      perror(cmd->cmd1_fds[1]);
+      exit(1);
+    }
+    dup2(fd, STDOUT_FILENO);
+    close(fd);
+  }
+  // stderr 2>
+  if (cmd->cmd1_fds[2] != NULL) {
+    fd = open(cmd->cmd1_fds[2], O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) {
+      perror(cmd->cmd1_fds[2]);
+      exit(1);
+    }
+    dup2(fd, STDERR_FILENO);
+    close(fd);
+  }
+}
+
+/**
+ * Function handles redirects for second command
+ * @param cmd  Pointer to a struct Cmd object
+ * @return void
+ */
+void redirection_cmd2(struct Cmd *cmd) {
+  int fd;
+  // stdin <
+  if (cmd->cmd2_fds[0] != NULL) {
+    fd = open(cmd->cmd2_fds[0], O_RDONLY);
+    if (fd < 0) {
+      perror(cmd->cmd2_fds[0]);
+      exit(1);
+    }
+    dup2(fd, STDIN_FILENO);
+    close(fd);
+  }
+
+  // stdout 1>
+  if (cmd->cmd2_fds[1] != NULL) {
+    fd = open(cmd->cmd2_fds[1], O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) {
+      perror(cmd->cmd2_fds[1]);
+      exit(1);
+    }
+    dup2(fd, STDOUT_FILENO);
+    close(fd);
+  }
+  // stderr 2>
+  if (cmd->cmd2_fds[2] != NULL) {
+    fd = open(cmd->cmd2_fds[2], O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) {
+      perror(cmd->cmd2_fds[2]);
+      exit(1);
+    }
+    dup2(fd, STDERR_FILENO);
+    close(fd);
+  }
+}
+
+int main(int argc, char *argv[]) {
+  char hostname[100];
+  char cwd[200];
+  struct passwd *pw = getpwuid(geteuid());
+  gethostname(hostname, sizeof(hostname) - 1);
+  getcwd(cwd, sizeof(cwd) - 1);
+  hostname[sizeof(hostname) - 1] = '\0';
+  cwd[sizeof(cwd) - 1] = '\0';
+  using_history();
+  stifle_history(500);
+
+  printf(
+      ANSI_COLOR_WHITE
+      "*" ANSI_COLOR_LIGHT_BLUE " " ANSI_COLOR_WHITE "C" ANSI_COLOR_LIGHT_BLUE
+      "a" ANSI_COLOR_WHITE "m" ANSI_COLOR_LIGHT_BLUE "i" ANSI_COLOR_WHITE
+      "l" ANSI_COLOR_LIGHT_BLUE "l" ANSI_COLOR_WHITE "e" ANSI_COLOR_LIGHT_BLUE
+      "'" ANSI_COLOR_WHITE "s" ANSI_COLOR_LIGHT_BLUE " " ANSI_COLOR_WHITE
+      "S" ANSI_COLOR_LIGHT_BLUE "h" ANSI_COLOR_WHITE "e" ANSI_COLOR_LIGHT_BLUE
+      "l" ANSI_COLOR_WHITE "l" ANSI_COLOR_LIGHT_BLUE " " ANSI_COLOR_WHITE
+      "*" ANSI_COLOR_RESET "\n");
+  printf(ANSI_COLOR_WHITE " ----------------- " ANSI_COLOR_RESET "\n");
+
+  const char *disk_name = "DISK";
+  if (argc == 2) {
+    disk_name = argv[1];
+  };
+  if (access(disk_name, F_OK) != 0) {
+    fprintf(stderr, "Disk '%s' not found. Please run ./format\n", disk_name);
+    return 1;
+  }
+  if (init_fs(disk_name) < 0) {
+    return 1;
+  }
+  fs_cwd = fs_root;
+
+  while (1) {
+    // prints a prompt that displays the machine name,
+    // the current working directory, and current user
+    char prompt[512];
+    struct Cmd cmd = {0};
+    getcwd(cwd, sizeof(cwd) - 1);
+    snprintf(prompt, sizeof(prompt),
+             RL_COLOR_WHITE "%s@" RL_COLOR_CYAN "%s:" RL_COLOR_WHITE
+                            "%s" RL_COLOR_CYAN " <3 " RL_COLOR_RESET,
+             pw->pw_name, hostname, cwd);
+    char *input = readline(prompt); // Gets user input
+    if (input == NULL) {            // Check if input is NULL (Ctrl+D)
+      printf("\n");
+      cleanup_fs();
+      break;
+    }
+
+    char *history_copy = strdup(input);
+    get_command(input, &cmd);
+
+    if (cmd.cmd1_argv[0] == NULL) { // Check if there is no command
+      goto free;
+    }
+    if (history_copy[0] != '\0') {
+      add_history(history_copy); // Saves user history
+    }
+    if (strcmp(cmd.cmd1_argv[0], "ls") == 0) {
+      vfd_t fd = f_opendir(fs_cwd);
+      vdir_t *entry = f_readdir(fs_cwd, fd);
+      while (entry && entry->valid == 1) {
+        if (entry->type == TYPE_DIR) {
+          printf("%s/ ", entry->filename);
+        } else {
+          printf("%s ", entry->filename);
+        }
+        entry = f_readdir(fs_cwd, fd);
+      }
+      printf("\n");
+      f_closedir(fs_cwd, fd);
+      goto free;
+    }
+
+    if (strcmp(cmd.cmd1_argv[0], "touch") == 0) {
+
+      if (cmd.cmd1_argv[1] == NULL) {
+        fprintf(stderr, "touch: missing filename\n");
+      } else {
+        vfd_t fd = f_open(fs_cwd, cmd.cmd1_argv[1], O_CREAT | O_WRONLY);
+        if (fd < 0) {
+          fprintf(stderr, "touch: could not create file\n");
+        } else {
+          f_close(fs_cwd, fd);
+        }
+      }
+      goto free;
+    }
+    // Retrieve information about a file or directory
+    if (strcmp(cmd.cmd1_argv[0], "stat") == 0) {
+
+      if (cmd.cmd1_argv[1] == NULL) {
+        fprintf(stderr, "stat: missing filename\n");
+        goto free;
+      }
+      vstat_t stats;
+
+      vnode_t *target = find_child(fs_cwd, cmd.cmd1_argv[1]);
+      if (target == NULL) {
+        fprintf(stderr, "stat: %s not found\n", cmd.cmd1_argv[1]);
+        goto free;
+      }
+      if (f_stat(target, 0, &stats) < 0) {
+        fprintf(stderr, "stat: could not stat file.\n");
+        goto free;
+      }
+      printf("---- Stats ----\n");
+      printf("type: %s\n", stats.st_type == TYPE_DIR ? "directory" : "file");
+      printf("size: %d\n", stats.st_size);
+      printf("inode: %d\n", stats.st_inode);
+      printf("number of blocks: %d\n", stats.st_blocks);
+      printf("perms: %o\n", stats.st_perms);
+      goto free;
+    }
+
+    if (strcmp(cmd.cmd1_argv[0], "pwd") == 0) {
+      print_path(fs_cwd);
+      printf("\n");
+      goto free;
+    }
+
+    // change directory
+    if (strcmp(cmd.cmd1_argv[0], "cd") == 0) {
+      if (cmd.cmd1_argv[1] == NULL) {
+        fs_cwd = fs_root;
+        goto free;
+      } else {
+        if (strcmp(cmd.cmd1_argv[1], "..") == 0) {
+          fs_cwd = fs_cwd->parent;
+          goto free;
+        } else {
+          vnode_t *next = find_child(fs_cwd, cmd.cmd1_argv[1]);
+          if (next == NULL) {
+            fprintf(stderr, "cd: %s does not exist.\n", cmd.cmd1_argv[1]);
+            goto free;
+          }
+          if (next->type != TYPE_DIR) {
+            fprintf(stderr, "cd: %s is not a directory.\n", cmd.cmd1_argv[1]);
+            goto free;
+          }
+          fs_cwd = next;
+          goto free;
+        }
+      }
+    }
+
+    if (strcmp(cmd.cmd1_argv[0], "mkdir") == 0) {
+      if (cmd.cmd1_argv[1] == NULL) {
+        fprintf(stderr, "mkdir: missing directory name.\n");
+      } else {
+        if (f_mkdir(fs_cwd, cmd.cmd1_argv[1]) < 0) {
+          fprintf(stderr, "mkdir: could not create directory.\n");
+        }
+      }
+      goto free;
+    }
+
+    // Check if the first argument is "exit" to terminate the program
+    if (strcmp(cmd.cmd1_argv[0], "exit") == 0) {
+      free(history_copy);
+      free_cmd(&cmd);
+      free(input);
+      cleanup_fs(); // frees allocated memory
+      break;
+    }
+
+    // If there is no second command
+    if (cmd.cmd2_argv == NULL) {
+      pid_t pid;
+      pid = fork();             // create new process
+      if (pid == 0) {           /* child */
+        redirection_cmd1(&cmd); // if command has re-directions
+        if (execvp(cmd.cmd1_argv[0], cmd.cmd1_argv) < 0) {
+          printf("%s: Command not found.\n", cmd.cmd1_argv[0]);
+          exit(1);
+        }
+
+      } else { /*parent*/
+        int status;
+        // wait for child to exit
+        waitpid(pid, &status, 0);
+        if (WIFSIGNALED(status)) {
+          int signal = WTERMSIG(status);
+          printf("Abnormal termination: %s\n", strsignal(signal));
+          if (WCOREDUMP(status)) {
+            printf("core dumped\n");
+          }
+        }
+      }
+    }
+  free:
+    free_cmd(&cmd);
+    free(history_copy);
+    free(input);
+  }
 }
