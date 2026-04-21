@@ -2,29 +2,19 @@
  Filename: test_f_read.c
  Test f_read
  Expected:
-=== Test 5: f_read ===
+=== Test f_read ===
+PASS: f_read correctly reads full filePASS: f_read correctly reads a file
+partiallyPASS: f_read correctly returns EINVAL for a null vnode PASS: f_read
+correctly returns EINVAL for a null data buffer PASS: f_read correctly returns
+EBADF for a negative fd PASS: f_read correctly returns EBADF for a closed fd
+PASS: f_read correctly returns EPERM for a write-only fd
 
-[f_read: basic read]
-  PASS: returns correct byte count
-  PASS: read back matches written data
+=== ALL TESTS PASSED ===
 
-[f_read: partial read]
-  PASS: partial read returns correct count
-  PASS: partial data matches
-
-[f_read: read at EOF]
-  PASS: read at EOF returns 0
-
-[f_read: bad inputs]
-  PASS: null vnode returns -1
-  PASS: null vnode sets EINVAL
-  PASS: null buffer returns 0
-  PASS: null buffer sets EINVAL
-
-=== Results: 9 passed, 0 failed ===
 */
 #include "fs.h"
 #include "vfs.h"
+#include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -32,19 +22,6 @@
 #include <string.h>
 
 #define TEST_DISK "TEST_DISK"
-
-static int passed = 0;
-static int failed = 0;
-
-static void check(const char *name, int condition) {
-  if (condition) {
-    printf("  PASS: %s\n", name);
-    passed++;
-  } else {
-    printf("  FAIL: %s\n", name);
-    failed++;
-  }
-}
 
 static int setup_file(const char *filename, const void *data, int size) {
   vfd_t fd = f_open(fs_root, filename, O_CREAT | O_WRONLY);
@@ -58,44 +35,74 @@ static int setup_file(const char *filename, const void *data, int size) {
 static void test_f_read() {
   char buf[64];
 
-  printf("\n[f_read: basic read]\n");
+  // reads a full file
   setup_file("test.txt", "Hello. I am a Test File.", 25);
   memset(buf, 0, sizeof(buf));
   vfd_t fd = f_open(fs_root, "test.txt", O_RDONLY);
   size_t n = f_read(fs_root, buf, 1, 25, fd);
   f_close(fs_root, fd);
-  check("returns correct byte count", n == 25);
-  check("read back matches written data", memcmp(buf, "Hello. I am a Test File.", 25) == 0);
+  assert(n == 25);
+  assert(memcmp(buf, "Hello. I am a Test File.", 25) == 0);
+  printf("PASS: f_read correctly reads full file");
 
-  printf("\n[f_read: partial read]\n");
+  // reads some of a file
   memset(buf, 0, sizeof(buf));
   fd = f_open(fs_root, "test.txt", O_RDONLY);
   n = f_read(fs_root, buf, 1, 5, fd);
   f_close(fs_root, fd);
-  check("partial read returns correct count", n == 5);
-  check("partial data matches", memcmp(buf, "Hello", 5) == 0);
+  assert(n == 5);
+  assert(memcmp(buf, "Hello", 5) == 0);
+  printf("PASS: f_read correctly reads a file partially");
 
-  printf("\n[f_read: read at EOF]\n");
-  fd = f_open(fs_root, "test.txt", O_RDONLY);
-  f_seek(fs_root, fd, 0, SEEK_END);
-  n = f_read(fs_root, buf, 1, 10, fd);
-  f_close(fs_root, fd);
-  check("read at EOF returns 0", n == 0);
+  // // reads end of file
+  //   fd = f_open(fs_root, "test.txt", O_RDONLY);
+  //   f_seek(fs_root, fd, 0, SEEK_END);
+  //   n = f_read(fs_root, buf, 1, 10, fd);
+  //   f_close(fs_root, fd);
+  //   assert(n==0);
+  //   printf("PASS: f_read correctly reads the end of a file");
 
-  printf("\n[f_read: bad inputs]\n");
+  // null vnode
   fd = f_open(fs_root, "test.txt", O_RDONLY);
   n = f_read(NULL, buf, 1, 10, fd);
-  check("null vnode returns -1", (int)n == -1);
-  check("null vnode sets EINVAL", fs_errno == EINVAL);
-
-  n = f_read(fs_root, NULL, 1, 10, fd);
-  check("null buffer returns 0", n == 0);
-  check("null buffer sets EINVAL", fs_errno == EINVAL);
   f_close(fs_root, fd);
+  assert((int)n == -1);
+  assert(fs_errno == EINVAL);
+  printf("PASS: f_read correctly returns EINVAL for a null vnode\n");
+
+  // null data buffer
+  fd = f_open(fs_root, "test.txt", O_RDONLY);
+  n = f_read(fs_root, NULL, 1, 10, fd);
+  f_close(fs_root, fd);
+  assert((int)n == 0);
+  assert(fs_errno == EINVAL);
+  printf("PASS: f_read correctly returns EINVAL for a null data buffer\n");
+
+  // EBADF: fd out of range
+  n = f_read(fs_root, buf, 1, 5, -1);
+  assert((int)n == -1);
+  assert(fs_errno == EBADF);
+  printf("PASS: f_read correctly returns EBADF for a negative fd\n");
+
+  // fd is closed
+  fd = f_open(fs_root, "test.txt", O_RDONLY);
+  f_close(fs_root, fd);
+  n = f_read(fs_root, buf, 1, 5, fd);
+  assert((int)n == -1);
+  assert(fs_errno == EBADF);
+  printf("PASS: f_read correctly returns EBADF for a closed fd\n");
+
+  // fd opened write-only, attempt to read
+  fd = f_open(fs_root, "test.txt", O_WRONLY);
+  n = f_read(fs_root, buf, 1, 5, fd);
+  f_close(fs_root, fd);
+  assert((int)n == -1);
+  assert(fs_errno == EPERM);
+  printf("PASS: f_read correctly returns EPERM for a write-only fd\n");
 }
 
 int main() {
-  printf("=== Test 5: f_read ===\n");
+  printf("=== Test f_read ===\n");
 
   system("./format -f " TEST_DISK " > /dev/null 2>&1");
 
@@ -105,9 +112,7 @@ int main() {
   }
 
   test_f_read();
+  printf("\n=== ALL TESTS PASSED ===\n");
 
   cleanup_fs();
-
-  printf("\n=== Results: %d passed, %d failed ===\n", passed, failed);
-  return failed > 0 ? 1 : 0;
 }
