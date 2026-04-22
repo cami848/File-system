@@ -305,12 +305,46 @@ int main(int argc, char *argv[]) {
     if (strcmp(cmd.cmd1_argv[0], "mkdir") == 0) {
       if (cmd.cmd1_argv[1] == NULL) {
         fprintf(stderr, "mkdir: missing directory name.\n");
+        goto free;
       } else {
         if (f_mkdir(fs_cwd, cmd.cmd1_argv[1]) < 0) {
           fprintf(stderr, "mkdir: could not create directory.\n");
         }
       }
       goto free;
+    }
+
+    if (strcmp(cmd.cmd1_argv[0], "cat") == 0) {
+      if (cmd.cmd1_argv[1] == NULL) {
+        fprintf(stderr, "cat: missing file name.\n");
+        goto free;
+      } else {
+        vnode_t *node = find_child(fs_cwd, cmd.cmd1_argv[1]);
+        if (node == NULL) {
+          fprintf(stderr, "cat: %s not found.\n", cmd.cmd1_argv[1]);
+          goto free;
+        }
+        if (node->type == TYPE_DIR) {
+          fprintf(stderr, "cat: %s is a directory.\n", cmd.cmd1_argv[1]);
+          goto free;
+        }
+        vstat_t stats;
+        f_stat(node, 0, &stats);
+        int size = stats.st_size;
+
+        int fd = f_open(fs_cwd, cmd.cmd1_argv[1], O_RDONLY);
+        if (fd < 0) {
+          fprintf(stderr, "cat: cannot open file.\n");
+          goto free;
+        }
+        char *buf = (char *)malloc(size + 1);
+        buf[size] = '\0';
+        f_read(node, buf, size, 1, fd);
+        printf("%s\n", buf);
+        f_close(node, fd);
+        free(buf);
+        goto free;
+      }
     }
 
     // Check if the first argument is "exit" to terminate the program
