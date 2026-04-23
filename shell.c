@@ -347,6 +347,41 @@ int main(int argc, char *argv[]) {
       }
     }
 
+    if (strcmp(cmd.cmd1_argv[0], "rm") == 0) {
+      if (cmd.cmd1_argv[1] == NULL) {
+        fprintf(stderr, "rm: missing file name.\n");
+        goto free;
+      } else {
+        vnode_t *node = find_child(fs_cwd, cmd.cmd1_argv[1]);
+        if(node==NULL){
+          fprintf(stderr, "rm: %s not found.\n", cmd.cmd1_argv[1]);
+          goto free;
+        }
+         if (node->type == TYPE_DIR) {
+          fprintf(stderr, "rm: %s is a directory. Use rmdir.\n", cmd.cmd1_argv[1]);
+          goto free;
+        }
+        if(f_remove(node, 0)<0){
+          fprintf(stderr, "rm: Could not remove %s\n",
+                  cmd.cmd1_argv[1]);
+        }
+      }
+      goto free;
+    }
+
+    if (strcmp(cmd.cmd1_argv[0], "rmdir") == 0) {
+      if (cmd.cmd1_argv[1] == NULL) {
+        fprintf(stderr, "rmdir: missing file name.\n");
+        goto free;
+      } else {
+      
+        if (f_rmdir(fs_cwd, cmd.cmd1_argv[1]) < 0) {
+          fprintf(stderr, "rmdir: Could not remove %s\n", cmd.cmd1_argv[1]);
+        }
+      }
+      goto free;
+    }
+
     // Check if the first argument is "exit" to terminate the program
     if (strcmp(cmd.cmd1_argv[0], "exit") == 0) {
       free(history_copy);

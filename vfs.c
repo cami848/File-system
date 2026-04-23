@@ -84,6 +84,31 @@ int alloc_block() {
   return -1;
 }
 
+void free_inode(int inode_num) {
+  uint8_t bitmap[BLOCK_SIZE];
+  fseek(disk, INODE_BITMAP_BLOCK * BLOCK_SIZE, SEEK_SET);
+  fread(bitmap, BLOCK_SIZE, 1, disk);
+
+  int byte = inode_num / 8;
+  int bit = 7 - (inode_num % 8);
+  bitmap[byte] &= ~(1 << bit);
+  fseek(disk, INODE_BITMAP_BLOCK * BLOCK_SIZE, SEEK_SET);
+  fwrite(bitmap, BLOCK_SIZE, 1, disk);
+}
+
+void free_block(int block_num) {
+  block_num = block_num - DATA_START;
+  uint8_t bitmap[BLOCK_SIZE];
+  fseek(disk, DATA_BITMAP_BLOCK * BLOCK_SIZE, SEEK_SET);
+  fread(bitmap, BLOCK_SIZE, 1, disk);
+
+  int byte = block_num / 8;
+  int bit = 7 - (block_num % 8);
+  bitmap[byte] &= ~(1 << bit);
+  fseek(disk, DATA_BITMAP_BLOCK * BLOCK_SIZE, SEEK_SET);
+  fwrite(bitmap, BLOCK_SIZE, 1, disk);
+}
+
 int init_fs(const char *filename) {
   disk = fopen(filename, "r+b");
   if (!disk) {
@@ -641,7 +666,79 @@ int f_stat(vnode_t *vn, vfd_t fd, vstat_t *stats) {
   return 0;
 }
 
-int f_remove(vnode_t *vn, vfd_t fd) { return -1; }
+int f_remove(vnode_t *vn, vfd_t fd) {
+
+  // validate vn
+  if (vn == NULL) {
+    fs_errno = EINVAL;
+    return -1;
+  }
+
+  // fd is not a valid file descriptor
+
+  if (fd < 0) {
+    fs_errno = EBADF;
+    return -1;
+  }
+  if (fd > 0 && (fd >= MAX_OPEN_FILES || !fd_table[fd].used)) {
+    fs_errno = EBADF;
+    return -1;
+  }
+
+  // if the vnode refers to a directory
+  if (vn->type == TYPE_DIR) {
+    fs_errno = EISDIR;
+    return -1;
+  }
+
+  if (fd != 0) {
+    f_close(vn, fd);
+  }
+  inode_t inode;
+  read_inode(vn->inode, &inode);
+
+  free_inode(vn->inode);
+
+  vnode_t *parent = vn->parent;
+  for (int i = 0; i < N_DBLOCKS; i++) {
+    if (inode.dblocks[i] == 0) {
+      break;
+    }
+    free_block(inode.dblocks[i]);
+  }
+  inode_t parent_inode;
+  read_inode(parent->inode, &parent_inode);
+
+  uint8_t buf[BLOCK_SIZE];
+  fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
+  fread(buf, BLOCK_SIZE, 1, disk);
+
+  dir_entry_t *entries = (dir_entry_t *)buf;
+  int count = BLOCK_SIZE / sizeof(dir_entry_t);
+  for (int i = 0; i < count; i++) {
+    if (strcmp(entries[i].name, vn->name) == 0) {
+      memset(&entries[i], 0, sizeof(dir_entry_t));
+      break;
+    }
+  }
+  fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
+  fwrite(buf, BLOCK_SIZE, 1, disk);
+
+  if (parent->children == vn) {
+    parent->children = vn->next;
+  } else {
+    vnode_t *cur = parent->children;
+    while (cur != NULL && cur->next != vn) {
+      cur = cur->next;
+    }
+    if (cur != NULL) {
+      cur->next = vn->next;
+    }
+  }
+
+  free(vn);
+  return 0;
+}
 
 vnode_t *open_dirs[64] = {NULL};
 vnode_t *dir_positions[64] = {NULL};
@@ -712,7 +809,7 @@ int f_closedir(vnode_t *vn, int fd) {
     fs_errno = ENOTDIR;
     return -1;
   }
-  if (fd < 0 || fd >= 64) {
+  if (fd < 0 || fd >= MAX_OPEN_FILES) {
     fs_errno = EBADF;
     return -1;
   }
@@ -811,7 +908,85 @@ int f_mkdir(vnode_t *vn, const char *path) {
   return 0;
 }
 
-int f_rmdir(vnode_t *vn, const char *path) { return -1; }
+int f_rmdir(vnode_t *vn, const char *path) {
+  // validate vn
+  if (vn == NULL) {
+    fs_errno = EINVAL;
+    return -1;
+  }
+
+  // if the vnode refers to a directory
+  if (vn->type != TYPE_DIR) {
+    fs_errno = ENOTDIR;
+    return -1;
+  }
+
+  if (path == NULL) {
+
+    fs_errno = ENOENT;
+    return -1;
+  }
+
+  vnode_t *directory = find_child(vn, path);
+  if (directory == NULL) {
+    fs_errno = ENOENT;
+    return -1;
+  }
+  load_tree(directory);
+  vnode_t *cur = directory->children;
+  while (cur != NULL) {
+    vnode_t *next = cur->next;
+    if (cur->type == TYPE_FILE) {
+      f_remove(cur, 0);
+    } else if (cur->type == TYPE_DIR) {
+      f_rmdir(directory, cur->name);
+    }
+    cur = next;
+  }
+
+  inode_t inode;
+  read_inode(directory->inode, &inode);
+
+  free_inode(directory->inode);
+
+  for (int i = 0; i < N_DBLOCKS; i++) {
+    if (inode.dblocks[i] == 0) {
+      break;
+    }
+    free_block(inode.dblocks[i]);
+  }
+  inode_t parent_inode;
+  read_inode(vn->inode, &parent_inode);
+
+  uint8_t buf[BLOCK_SIZE];
+  fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
+  fread(buf, BLOCK_SIZE, 1, disk);
+
+  dir_entry_t *entries = (dir_entry_t *)buf;
+  int count = BLOCK_SIZE / sizeof(dir_entry_t);
+  for (int i = 0; i < count; i++) {
+    if (strcmp(entries[i].name, directory->name) == 0) {
+      memset(&entries[i], 0, sizeof(dir_entry_t));
+      break;
+    }
+  }
+  fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
+  fwrite(buf, BLOCK_SIZE, 1, disk);
+
+  if (vn->children == directory) {
+    vn->children = directory->next;
+  } else {
+    vnode_t *cur = vn->children;
+    while (cur != NULL && cur->next != directory) {
+      cur = cur->next;
+    }
+    if (cur != NULL) {
+      cur->next = directory->next;
+    }
+  }
+  free(directory);
+  return 0;
+}
 
 int f_mount(vnode_t *vn, const char *sourcefile, const char *path) {
   return -1;
