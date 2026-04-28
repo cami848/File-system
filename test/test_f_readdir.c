@@ -46,18 +46,18 @@ int main() {
     return 1;
   }
 
-  /* fresh root always has . and .. */
+  // root always has . and .. 
   assert(dir_contains(fs_root, "."));
   printf("PASS: root contains .\n");
   assert(dir_contains(fs_root, ".."));
   printf("PASS: root contains ..\n");
 
-  /* new subdir appears in listing */
+  // new subdir appears
   assert(f_mkdir(fs_root, "subdir") == 0);
   assert(dir_contains(fs_root, "subdir"));
   printf("PASS: subdir appears after f_mkdir\n");
 
-  /* iterator reaches end */
+  // reaches end 
   vfd_t fd = f_opendir(fs_root);
   assert(fd >= 0);
   vdir_t *entry;
@@ -67,7 +67,7 @@ int main() {
   printf("PASS: f_readdir returns NULL after all entries exhausted\n");
   f_closedir(fs_root, fd);
 
-  /* removed entry no longer visible */
+  // removed entry no longer visible 
   assert(f_rmdir(fs_root, "subdir") == 0);
   assert(!dir_contains(fs_root, "subdir"));
   printf("PASS: deleted entry no longer appears\n");

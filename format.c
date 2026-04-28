@@ -111,7 +111,7 @@ int main(int argc, char *argv[]) {
         disk_size = atoi(argv[i + 1]);
         i++;
       } else {
-        fprintf(stderr, "Error: -s requires a number.");
+        disk_size = 1;
         return 1;
       }
     } else if (strcmp(argv[i], "-f") == 0) {
@@ -119,7 +119,7 @@ int main(int argc, char *argv[]) {
         filename = argv[i + 1];
         i++;
       } else {
-        fprintf(stderr, "Error: -f requires a filename.");
+        filename = "DISK";
         return 1;
       }
     } else {
@@ -147,7 +147,7 @@ int main(int argc, char *argv[]) {
            total_blocks);
     format_disk(filename, total_blocks);
 
-
+// print disk
 
     return 0;
   }

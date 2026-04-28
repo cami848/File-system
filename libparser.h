@@ -9,6 +9,7 @@ struct Cmd {
   char *cmd1_fds[3];
   char *cmd2_fds[3];
   int bg;
+  int append;
 };
 
 extern void get_command(char *line, struct Cmd *cmdline);

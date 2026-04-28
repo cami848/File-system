@@ -31,13 +31,13 @@ int main() {
     return 1;
   }
 
-  /* valid directory: root */
+  // valid directory: root 
   vfd_t fd = f_opendir(fs_root);
   assert(fd >= 0);
   printf("PASS: f_opendir returns valid fd on root\n");
   f_closedir(fs_root, fd);
 
-  /* valid directory: subdirectory */
+  // valid directory: subdirectory 
   assert(f_mkdir(fs_root, "docs") == 0);
   vnode_t *docs = find_child(fs_root, "docs");
   assert(docs != NULL);
@@ -46,14 +46,14 @@ int main() {
   printf("PASS: f_opendir returns valid fd on subdirectory\n");
   f_closedir(docs, fd);
 
-  /* NULL vnode */
+  // NULL vnode 
   int result = f_opendir(NULL);
   assert(result == -1);
   printf("PASS: f_opendir returns -1 for NULL vnode\n");
   assert(fs_errno == EINVAL);
   printf("PASS: f_opendir sets EINVAL for NULL vnode\n");
 
-  /* file vnode */
+  // file vnode 
   vfd_t ffd = f_open(fs_root, "test.txt", O_CREAT | O_WRONLY);
   assert(ffd >= 0);
   f_close(fs_root, ffd);

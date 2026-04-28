@@ -14,8 +14,10 @@ Description: This program implements a pipe shell.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define ANSI_COLOR_RED "\x1b[31m"
@@ -153,6 +155,19 @@ void redirection_cmd2(struct Cmd *cmd) {
   }
 }
 
+static void print_mode(uint32_t mode) {
+  printf("%c", (mode & S_IFMT) == S_IFDIR ? 'd' : '-');
+  printf("%c", mode & S_IRUSR ? 'r' : '-');
+  printf("%c", mode & S_IWUSR ? 'w' : '-');
+  printf("%c", mode & S_IXUSR ? 'x' : '-');
+  printf("%c", mode & S_IRGRP ? 'r' : '-');
+  printf("%c", mode & S_IWGRP ? 'w' : '-');
+  printf("%c", mode & S_IXGRP ? 'x' : '-');
+  printf("%c", mode & S_IROTH ? 'r' : '-');
+  printf("%c", mode & S_IWOTH ? 'w' : '-');
+  printf("%c", mode & S_IXOTH ? 'x' : '-');
+}
+
 int main(int argc, char *argv[]) {
   char hostname[100];
   char cwd[200];
@@ -214,16 +229,136 @@ int main(int argc, char *argv[]) {
     if (history_copy[0] != '\0') {
       add_history(history_copy); // Saves user history
     }
+    if (cmd.cmd1_fds[1] != NULL) {
+      int fd[2];
+      pipe(fd);
+
+      pid_t pid = fork();
+      if (pid == 0) {
+        close(fd[0]);
+        dup2(fd[1], STDOUT_FILENO);
+        close(fd[1]);
+        if (strcmp(cmd.cmd1_argv[0], "cat") == 0 && cmd.cmd1_argv[1] != NULL) {
+          for (int i = 1; cmd.cmd1_argv[i] != NULL; i++) {
+            vnode_t *src = find_child(fs_cwd, cmd.cmd1_argv[i]);
+            if (src == NULL) { fprintf(stderr, "cat: %s not found.\n", cmd.cmd1_argv[i]); continue; }
+            if (src->type == TYPE_DIR) { fprintf(stderr, "cat: %s is a directory.\n", cmd.cmd1_argv[i]); continue; }
+            vstat_t stats;
+            f_stat(src, 0, &stats);
+            int rfd = f_open(fs_cwd, cmd.cmd1_argv[i], O_RDONLY);
+            char *buffer = (char *)malloc(stats.st_size + 1);
+            buffer[stats.st_size] = '\0';
+            f_read(src, buffer, stats.st_size, 1, rfd);
+            printf("%s", buffer);
+            f_close(src, rfd);
+            free(buffer);
+          }
+          printf("\n");
+          exit(0);
+        }
+        if (strcmp(cmd.cmd1_argv[0], "echo") == 0) {
+          for (int i = 1; cmd.cmd1_argv[i] != NULL; i++) {
+            if (i > 1) printf(" ");
+            printf("%s", cmd.cmd1_argv[i]);
+          }
+          printf("\n");
+          exit(0);
+        }
+        if (strcmp(cmd.cmd1_argv[0], "ls") == 0) {
+          vfd_t lfd = f_opendir(fs_cwd);
+          vdir_t *entry = f_readdir(fs_cwd, lfd);
+          while (entry && entry->valid == 1) {
+            if (strcmp(entry->filename, ".") != 0 && strcmp(entry->filename, "..") != 0)
+              printf("%s%s ", entry->filename, entry->type == TYPE_DIR ? "/" : "");
+            entry = f_readdir(fs_cwd, lfd);
+          }
+          printf("\n");
+          f_closedir(fs_cwd, lfd);
+          exit(0);
+        }
+        execvp(cmd.cmd1_argv[0], cmd.cmd1_argv);
+        exit(1);
+      } else {
+        close(fd[1]);
+        waitpid(pid, NULL, 0);
+
+        char buf[512];
+        ssize_t n;
+        vfd_t vfd;
+        vnode_t *node;
+        if (cmd.append) {
+          vnode_t *existing = find_child(fs_cwd, cmd.cmd1_fds[1]);
+          if (existing != NULL) {
+            vfd = f_open(fs_cwd, cmd.cmd1_fds[1], O_WRONLY | O_APPEND);
+            node = existing;
+          } else {
+            vfd = f_open(fs_cwd, cmd.cmd1_fds[1], O_CREAT | O_WRONLY);
+            node = find_child(fs_cwd, cmd.cmd1_fds[1]);
+          }
+        } else {
+          vfd = f_open(fs_cwd, cmd.cmd1_fds[1], O_CREAT | O_WRONLY | O_TRUNC);
+          node = find_child(fs_cwd, cmd.cmd1_fds[1]);
+        }
+        while ((n = read(fd[0], buf, sizeof(buf))) > 0) {
+          f_write(node, buf, n, vfd);
+        }
+        close(fd[0]);
+        f_close(node, vfd);
+      }
+      goto free;
+    }
+
     if (strcmp(cmd.cmd1_argv[0], "ls") == 0) {
       vfd_t fd = f_opendir(fs_cwd);
       vdir_t *entry = f_readdir(fs_cwd, fd);
-      while (entry && entry->valid == 1) {
-        if (entry->type == TYPE_DIR) {
-          printf("%s/ ", entry->filename);
-        } else {
-          printf("%s ", entry->filename);
+      if (cmd.cmd1_argv[1] == NULL) {
+        while (entry && entry->valid == 1) {
+          if ((strcmp(entry->filename, ".") == 0) ||
+              (strcmp(entry->filename, "..") == 0)) {
+            entry = f_readdir(fs_cwd, fd);
+            continue;
+          }
+          if (entry->type == TYPE_DIR) {
+            printf("%s/ ", entry->filename);
+          } else {
+            printf("%s ", entry->filename);
+          }
+          entry = f_readdir(fs_cwd, fd);
         }
-        entry = f_readdir(fs_cwd, fd);
+        printf("\n");
+        f_closedir(fs_cwd, fd);
+        goto free;
+      }
+      if (strcmp(cmd.cmd1_argv[1], "-l") == 0) {
+        while (entry && entry->valid == 1) {
+
+          if ((strcmp(entry->filename, ".") == 0) ||
+              (strcmp(entry->filename, "..") == 0)) {
+            entry = f_readdir(fs_cwd, fd);
+            continue;
+          }
+          inode_t inode;
+          read_inode(entry->inode_num, &inode);
+          time_t t = inode.mtime;
+          char timebuf[32];
+          strftime(timebuf, sizeof(timebuf), "%b %d %H:%M", localtime(&t));
+          print_mode(inode.mode);
+          printf(" %u %u %5u %s %s%s\n", inode.uid, inode.gid, inode.size,
+                 timebuf, entry->filename, entry->type == TYPE_DIR ? "/" : "");
+          entry = f_readdir(fs_cwd, fd);
+        }
+      } else if (strcmp(cmd.cmd1_argv[1], "-a") == 0) {
+        while (entry && entry->valid == 1) {
+          if (entry->type == TYPE_DIR) {
+            printf("%s/ ", entry->filename);
+          } else {
+            printf("%s ", entry->filename);
+          }
+          entry = f_readdir(fs_cwd, fd);
+        }
+        printf("\n");
+        f_closedir(fs_cwd, fd);
+        goto free;
       }
       printf("\n");
       f_closedir(fs_cwd, fd);
@@ -275,6 +410,40 @@ int main(int argc, char *argv[]) {
       print_path(fs_cwd);
       printf("\n");
       goto free;
+    }
+
+    if (strcmp(cmd.cmd1_argv[0], "mv") == 0) {
+
+      if (cmd.cmd1_argv[1] == NULL || cmd.cmd1_argv[2] == NULL) {
+        fprintf(stderr, "Usage: mv [old name] [new name]\n");
+      } else {
+        vnode_t *node = find_child(fs_cwd, cmd.cmd1_argv[1]);
+        if (node == NULL) {
+          fprintf(stderr, "mv: %s not found.\n", cmd.cmd1_argv[1]);
+          goto free;
+        }
+        strncpy(node->name, cmd.cmd1_argv[2], 254);
+        node->name[254] = '\0';
+        inode_t parent_inode;
+        read_inode(fs_cwd->inode, &parent_inode);
+        uint8_t buf[BLOCK_SIZE];
+        fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
+        fread(buf, BLOCK_SIZE, 1, disk);
+
+        dir_entry_t *entries = (dir_entry_t *)buf;
+        int count = BLOCK_SIZE / sizeof(dir_entry_t);
+        for (int i = 0; i < count; i++) {
+          if (strcmp(entries[i].name, cmd.cmd1_argv[1]) == 0) {
+            strncpy(entries[i].name, cmd.cmd1_argv[2], 58);
+            entries[i].name[58] = '\0';
+            break;
+          }
+        }
+        fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
+        fwrite(buf, BLOCK_SIZE, 1, disk);
+        fflush(disk);
+        goto free;
+      }
     }
 
     // change directory
@@ -353,17 +522,17 @@ int main(int argc, char *argv[]) {
         goto free;
       } else {
         vnode_t *node = find_child(fs_cwd, cmd.cmd1_argv[1]);
-        if(node==NULL){
+        if (node == NULL) {
           fprintf(stderr, "rm: %s not found.\n", cmd.cmd1_argv[1]);
           goto free;
         }
-         if (node->type == TYPE_DIR) {
-          fprintf(stderr, "rm: %s is a directory. Use rmdir.\n", cmd.cmd1_argv[1]);
+        if (node->type == TYPE_DIR) {
+          fprintf(stderr, "rm: %s is a directory. Use rmdir.\n",
+                  cmd.cmd1_argv[1]);
           goto free;
         }
-        if(f_remove(node, 0)<0){
-          fprintf(stderr, "rm: Could not remove %s\n",
-                  cmd.cmd1_argv[1]);
+        if (f_remove(node, 0) < 0) {
+          fprintf(stderr, "rm: Could not remove %s\n", cmd.cmd1_argv[1]);
         }
       }
       goto free;
@@ -374,11 +543,24 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "rmdir: missing file name.\n");
         goto free;
       } else {
-      
+
         if (f_rmdir(fs_cwd, cmd.cmd1_argv[1]) < 0) {
           fprintf(stderr, "rmdir: Could not remove %s\n", cmd.cmd1_argv[1]);
         }
       }
+      goto free;
+    }
+
+    if (strcmp(cmd.cmd1_argv[0], "echo") == 0) {
+      int i = 1;
+      while (cmd.cmd1_argv[i] != NULL) {
+        if (i > 1) {
+          printf(" "); // space between words
+        }
+        printf("%s", cmd.cmd1_argv[i]);
+        i++;
+      }
+      printf("\n");
       goto free;
     }
 
@@ -390,7 +572,7 @@ int main(int argc, char *argv[]) {
       cleanup_fs(); // frees allocated memory
       break;
     }
-
+    
     // If there is no second command
     if (cmd.cmd2_argv == NULL) {
       pid_t pid;

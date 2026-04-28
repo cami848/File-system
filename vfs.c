@@ -39,6 +39,7 @@ void write_inode(int inode_num, inode_t *inode) {
   uint32_t offset = (inode_num % 4) * sizeof(inode_t);
   fseek(disk, block * BLOCK_SIZE + offset, SEEK_SET);
   fwrite(inode, sizeof(inode_t), 1, disk);
+  fflush(disk);
   return;
 }
 

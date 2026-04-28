@@ -38,7 +38,7 @@ typedef struct {
   uint32_t mode;               /* file type and permission */
   uint32_t next_inode;         /* index of next free inode */
   uint32_t nlink;              /* number of links to this file */
-  uint32_t size;               /* numer of bytes in file */
+  uint32_t size;               /* number of bytes in file */
   uint32_t uid;                /* owner’s user ID */
   uint32_t gid;                /* owner’s group ID */
   uint32_t ctime;              /* change time */

@@ -25,6 +25,7 @@ void get_command(char *line, struct Cmd *cmdline) {
   cmdline->cmd1_argv = NULL;
   cmdline->cmd2_argv = NULL;
   cmdline->bg = 0;
+  cmdline->append = 0;
 
   for (int i = 0; i < 3; i++) {
     cmdline->cmd1_fds[i] = NULL;
@@ -48,6 +49,12 @@ void get_command(char *line, struct Cmd *cmdline) {
     if (strcmp(token, "<") == 0) {
       token = strtok(NULL, " \t\n");
       cmdline->cmd1_fds[0] = strdup(token);
+      token = strtok(NULL, " \t\n");
+      continue;
+    } else if (strcmp(token, ">>") == 0) {
+      token = strtok(NULL, " \t\n");
+      cmdline->cmd1_fds[1] = strdup(token);
+      cmdline->append = 1;
       token = strtok(NULL, " \t\n");
       continue;
     } else if (strcmp(token, ">") == 0 || strcmp(token, "1>") == 0) {

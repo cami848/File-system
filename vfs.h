@@ -1,6 +1,8 @@
 #ifndef vfs_H_
 #define vfs_H_
 
+#include "fs.h"
+#include <stdio.h>
 #include <unistd.h>
 
 typedef int vfd_t;
@@ -43,6 +45,8 @@ extern vnode_t *fs_cwd;
 int load_tree(vnode_t *parent);
 int init_fs(const char *filename);
 void cleanup_fs();
+void read_inode(int inode_num, inode_t *inode);
+void write_inode(int inode_num, inode_t *inode);
 vnode_t *find_child(vnode_t *parent, const char *name);
 void print_path(vnode_t *vn);
 vnode_t *find(vnode_t *root, const char *path);
@@ -63,5 +67,6 @@ int f_unmount(vnode_t *vn, const char *path);
 
 extern vnode_t *fs_root;
 extern int fs_errno;
+extern FILE *disk;
 
 #endif
