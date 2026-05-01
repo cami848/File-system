@@ -241,8 +241,14 @@ int main(int argc, char *argv[]) {
         if (strcmp(cmd.cmd1_argv[0], "cat") == 0 && cmd.cmd1_argv[1] != NULL) {
           for (int i = 1; cmd.cmd1_argv[i] != NULL; i++) {
             vnode_t *src = find_child(fs_cwd, cmd.cmd1_argv[i]);
-            if (src == NULL) { fprintf(stderr, "cat: %s not found.\n", cmd.cmd1_argv[i]); continue; }
-            if (src->type == TYPE_DIR) { fprintf(stderr, "cat: %s is a directory.\n", cmd.cmd1_argv[i]); continue; }
+            if (src == NULL) {
+              fprintf(stderr, "cat: %s not found.\n", cmd.cmd1_argv[i]);
+              continue;
+            }
+            if (src->type == TYPE_DIR) {
+              fprintf(stderr, "cat: %s is a directory.\n", cmd.cmd1_argv[i]);
+              continue;
+            }
             vstat_t stats;
             f_stat(src, 0, &stats);
             int rfd = f_open(fs_cwd, cmd.cmd1_argv[i], O_RDONLY);
@@ -258,7 +264,8 @@ int main(int argc, char *argv[]) {
         }
         if (strcmp(cmd.cmd1_argv[0], "echo") == 0) {
           for (int i = 1; cmd.cmd1_argv[i] != NULL; i++) {
-            if (i > 1) printf(" ");
+            if (i > 1)
+              printf(" ");
             printf("%s", cmd.cmd1_argv[i]);
           }
           printf("\n");
@@ -268,8 +275,10 @@ int main(int argc, char *argv[]) {
           vfd_t lfd = f_opendir(fs_cwd);
           vdir_t *entry = f_readdir(fs_cwd, lfd);
           while (entry && entry->valid == 1) {
-            if (strcmp(entry->filename, ".") != 0 && strcmp(entry->filename, "..") != 0)
-              printf("%s%s ", entry->filename, entry->type == TYPE_DIR ? "/" : "");
+            if (strcmp(entry->filename, ".") != 0 &&
+                strcmp(entry->filename, "..") != 0)
+              printf("%s%s ", entry->filename,
+                     entry->type == TYPE_DIR ? "/" : "");
             entry = f_readdir(fs_cwd, lfd);
           }
           printf("\n");
@@ -563,6 +572,82 @@ int main(int argc, char *argv[]) {
       printf("\n");
       goto free;
     }
+    // changes the permissions mode of a file. Support absolute mode and
+    // symbolic mode.
+    if (strcmp(cmd.cmd1_argv[0], "chmod") == 0) {
+      if (cmd.cmd1_argv[1] == NULL || cmd.cmd1_argv[2] == NULL) {
+        fprintf(stderr, "chmod: missing arguments\n");
+        fprintf(stderr, "Usage: chmod [mode] [filename].\n");
+        goto free;
+      }
+      // symbolic mode
+      if (strchr(cmd.cmd1_argv[1], '+') || strchr(cmd.cmd1_argv[1], '-') ||
+          strchr(cmd.cmd1_argv[1], '=')) {
+        char *op = strchr(cmd.cmd1_argv[1], '+');
+        if (!op)
+          op = strchr(cmd.cmd1_argv[1], '-');
+        if (!op)
+          op = strchr(cmd.cmd1_argv[1], '=');
+
+        uint32_t mask = 0;
+        for (char *c = cmd.cmd1_argv[1]; c < op; c++) {
+
+          if (*c == 'u') {
+            mask |= S_IRUSR | S_IWUSR | S_IXUSR;
+          } else if (*c == 'g') {
+            mask |= S_IRGRP | S_IWGRP | S_IXGRP;
+          } else if (*c == 'o') {
+            mask |= S_IROTH | S_IWOTH | S_IXOTH;
+          } else if (*c == 'a') {
+            mask |= S_IRUSR | S_IWUSR | S_IXUSR | S_IRGRP | S_IWGRP | S_IXGRP |
+                    S_IROTH | S_IWOTH | S_IXOTH;
+          }
+        }
+        uint32_t perm_mask = 0;
+        for (char *c = op + 1; *c != '\0'; c++) {
+          if (*c == 'r') {
+            perm_mask |= S_IRUSR | S_IRGRP | S_IROTH;
+          } else if (*c == 'w') {
+            perm_mask |= S_IWUSR | S_IWGRP | S_IWOTH;
+          } else if (*c == 'x') {
+            perm_mask |= S_IXUSR | S_IXGRP | S_IXOTH;
+          }
+        }
+        uint32_t final_mask = mask & perm_mask;
+        vnode_t *vnode = find_child(fs_cwd, cmd.cmd1_argv[2]);
+        if (vnode == NULL) {
+          fprintf(stderr, "chmod: file not found.\n");
+          goto free;
+        }
+        inode_t inode;
+        read_inode(vnode->inode, &inode);
+        if (*op == '+') {
+          inode.mode |= final_mask;
+        } else if (*op == '-') {
+          inode.mode &= ~final_mask;
+        } else if (*op == '=') {
+          inode.mode &= ~mask;
+          inode.mode |= final_mask;
+        }
+        write_inode(vnode->inode, &inode);
+        goto free;
+      }
+      // absolute mode
+      else {
+        vnode_t *vnode = find_child(fs_cwd, cmd.cmd1_argv[2]);
+        if (vnode == NULL) {
+          fprintf(stderr, "chmod: file not found.\n");
+          goto free;
+        }
+        inode_t inode;
+        read_inode(vnode->inode, &inode);
+        uint32_t old_mode = inode.mode;
+        uint32_t new_mode = strtol(cmd.cmd1_argv[1], NULL, 8);
+        inode.mode = (old_mode & S_IFMT) | new_mode;
+        write_inode(vnode->inode, &inode);
+        goto free;
+      }
+    }
 
     // Check if the first argument is "exit" to terminate the program
     if (strcmp(cmd.cmd1_argv[0], "exit") == 0) {
@@ -572,7 +657,7 @@ int main(int argc, char *argv[]) {
       cleanup_fs(); // frees allocated memory
       break;
     }
-    
+
     // If there is no second command
     if (cmd.cmd2_argv == NULL) {
       pid_t pid;

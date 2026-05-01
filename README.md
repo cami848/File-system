@@ -25,10 +25,10 @@ echo
 
 Redirection
 
+chmod - changes the permissions mode of a file. Support absolute mode and symbolic mode.
+
 
 Need to Implement:
-
-chmod - changes the permissions mode of a file. Support absolute mode and symbolic mode.
 
 Allow users to pass paths
 
