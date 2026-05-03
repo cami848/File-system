@@ -2,7 +2,6 @@
  Filename: test_f_opendir.c
  Test f_opendir
  Expected:
-=== Test f_opendir ===
 PASS: f_opendir returns valid fd on root
 PASS: f_opendir returns valid fd on subdirectory
 PASS: f_opendir returns -1 for NULL vnode
@@ -10,7 +9,7 @@ PASS: f_opendir sets EINVAL for NULL vnode
 PASS: f_opendir returns -1 for file vnode
 PASS: f_opendir sets ENOTDIR for file vnode
 
-=== ALL TESTS PASSED ===
+ALL TESTS PASSED
 */
 #include "fs.h"
 #include "vfs.h"
@@ -24,10 +23,9 @@ PASS: f_opendir sets ENOTDIR for file vnode
 #define TEST_DISK "TEST_DISK"
 
 int main() {
-  printf("=== Test f_opendir ===\n");
-  system("./format -f " TEST_DISK " > /dev/null 2>&1");
+  system("./format -f " TEST_DISK " ");
   if (init_fs(TEST_DISK) < 0) {
-    printf("FATAL: could not load disk\n");
+    printf("Could not load disk\n");
     return 1;
   }
 
@@ -67,6 +65,6 @@ int main() {
 
   cleanup_fs();
   system("rm -f " TEST_DISK);
-  printf("\n=== ALL TESTS PASSED ===\n");
+  printf("\nALL TESTS PASSED\n");
   return 0;
 }

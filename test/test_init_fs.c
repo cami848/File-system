@@ -2,13 +2,12 @@
  Filename: test_init_fs.c
  Test init_fs
  Expected:
-=== Test init_fs ===
 PASS: fs_root is not null
 PASS: fs_root is a directory
 PASS: fs_root name is /
 PASS: fs_root parent is itself
 
-=== ALL TESTS PASSED ===
+ALL TESTS PASSED
 */
 #include "fs.h"
 #include "vfs.h"
@@ -20,10 +19,9 @@ PASS: fs_root parent is itself
 #define TEST_DISK "TEST_DISK"
 
 int main() {
-  printf("=== Test init_fs ===\n");
-  system("./format -f " TEST_DISK " > /dev/null 2>&1");
+  system("./format -f " TEST_DISK " ");
   if (init_fs(TEST_DISK) < 0) {
-    printf("FATAL: could not load disk\n");
+    printf("Could not load disk\n");
     return 1;
   }
 
@@ -41,6 +39,6 @@ int main() {
 
   cleanup_fs();
   system("rm -f " TEST_DISK);
-  printf("\n=== ALL TESTS PASSED ===\n");
+  printf("\nALL TESTS PASSED\n");
   return 0;
 }

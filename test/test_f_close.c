@@ -2,7 +2,6 @@
 Filename: test_f_close.c
 Test f_close
 Expected:
-=== Test f_close ===
 PASS: f_close succeeded
 PASS: f_close returned EBADF for invalid fd
 PASS: f_close returned EINVAL for vnode is null
@@ -20,12 +19,11 @@ ALL TESTS PASSED
 #define TEST_DISK "TEST_DISK"
 
 int main() {
-  system("./format -f " TEST_DISK " > /dev/null 2>&1");
+  system("./format -f " TEST_DISK " ");
   if (init_fs(TEST_DISK) < 0) {
-    printf("FATAL: could not load disk\n");
+    printf("Could not load disk\n");
     return 1;
   }
-  printf("=== Test f_close ===\n");
   vfd_t fd = f_open(fs_root, "test.txt", O_CREAT | O_WRONLY);
   assert(fd >= 0);
 
@@ -44,6 +42,6 @@ int main() {
   printf("PASS: f_close returned EINVAL for vnode is null\n");
 
   cleanup_fs();
-  printf("\n=== ALL TESTS PASSED ===\n");
+  printf("\nALL TESTS PASSED\n");
   return 0;
 }

@@ -2,7 +2,6 @@
  Filename: test_rmdir.c
  Test f_rmdir
  Expected:
-=== Test f_rmdir ===
 PASS: f_rmdir returns 0 for empty directory
 PASS: directory is gone from parent after removal
 PASS: f_rmdir returns 0 for directory with files
@@ -14,7 +13,7 @@ PASS: f_rmdir returns -1 for NULL path
 PASS: f_rmdir returns -1 for nonexistent path
 PASS: f_rmdir returns -1 for file vnode
 
-=== ALL TESTS PASSED ===
+ALL TESTS PASSED
 */
 #include "fs.h"
 #include "vfs.h"
@@ -28,10 +27,9 @@ PASS: f_rmdir returns -1 for file vnode
 #define TEST_DISK "TEST_DISK"
 
 int main() {
-  printf("=== Test f_rmdir ===\n");
-  system("./format -f " TEST_DISK " > /dev/null 2>&1");
+  system("./format -f " TEST_DISK " ");
   if (init_fs(TEST_DISK) < 0) {
-    printf("FATAL: could not load disk\n");
+    printf("Could not load disk\n");
     return 1;
   }
 
@@ -90,6 +88,6 @@ int main() {
 
   cleanup_fs();
   system("rm -f " TEST_DISK);
-  printf("\n=== ALL TESTS PASSED ===\n");
+  printf("\nALL TESTS PASSED\n");
   return 0;
 }

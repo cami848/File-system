@@ -2,14 +2,14 @@
  Filename: test_f_read.c
  Test f_read
  Expected:
-=== Test f_read ===
-PASS: f_read correctly reads full filePASS: f_read correctly reads a file
-partiallyPASS: f_read correctly returns EINVAL for a null vnode PASS: f_read
-correctly returns EINVAL for a null data buffer PASS: f_read correctly returns
-EBADF for a negative fd PASS: f_read correctly returns EBADF for a closed fd
+PASS: f_read correctly reads full filePASS: f_read correctly reads a file partially
+PASS: f_read correctly returns EINVAL for a null vnode 
+PASS: f_read correctly returns EINVAL for a null data buffer 
+PASS: f_read correctly returns EBADF for a negative fd
+PASS: f_read correctly returns EBADF for a closed fd
 PASS: f_read correctly returns EPERM for a write-only fd
 
-=== ALL TESTS PASSED ===
+ALL TESTS PASSED 
 
 */
 #include "fs.h"
@@ -102,17 +102,15 @@ static void test_f_read() {
 }
 
 int main() {
-  printf("=== Test f_read ===\n");
-
-  system("./format -f " TEST_DISK " > /dev/null 2>&1");
+  system("./format -f " TEST_DISK " ");
 
   if (init_fs(TEST_DISK) < 0) {
-    printf("FATAL: could not load " TEST_DISK "\n");
+    printf("Could not load disk\n");
     return 1;
   }
 
   test_f_read();
-  printf("\n=== ALL TESTS PASSED ===\n");
+  printf("\nALL TESTS PASSED\n");
 
   cleanup_fs();
 }

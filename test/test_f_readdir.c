@@ -2,14 +2,13 @@
  Filename: test_f_readdir.c
  Test f_readdir
  Expected:
-=== Test f_readdir ===
 PASS: root contains .
 PASS: root contains ..
 PASS: subdir appears after f_mkdir
 PASS: f_readdir returns NULL after all entries exhausted
 PASS: deleted entry no longer appears
 
-=== ALL TESTS PASSED ===
+ALL TESTS PASSED
 */
 #include "fs.h"
 #include "vfs.h"
@@ -39,10 +38,9 @@ static int dir_contains(vnode_t *vn, const char *filename) {
 }
 
 int main() {
-  printf("=== Test f_readdir ===\n");
-  system("./format -f " TEST_DISK " > /dev/null 2>&1");
+  system("./format -f " TEST_DISK " ");
   if (init_fs(TEST_DISK) < 0) {
-    printf("FATAL: could not load disk\n");
+    printf("Could not load disk\n");
     return 1;
   }
 
@@ -74,6 +72,6 @@ int main() {
 
   cleanup_fs();
   system("rm -f " TEST_DISK);
-  printf("\n=== ALL TESTS PASSED ===\n");
+  printf("\nALL TESTS PASSED\n");
   return 0;
 }

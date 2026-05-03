@@ -30,10 +30,15 @@ chmod - changes the permissions mode of a file. Support absolute mode and symbol
 
 Allow users to pass paths
 
-Need to Implement:
+Did Not Implement:
 
 f_mount: mount a specified file system into your directory tree at a specified location.
 
 f_umount: unmount a specified file system
+
+Bugs:
+File Descriptor Leak - Passing in 0 in f_remove, but alloc_fd recognizes it as a fd return
+f_write getting stale data - fixed with fflush
+
 
 

@@ -18,12 +18,14 @@ ALL TESTS PASSED
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int main() {
+  system("./format -f DISK ");
   init_fs("DISK");
 
-  // create a file with known content
+  // create a file
   vfd_t fd = f_open(fs_root, "stattest.txt", O_CREAT | O_WRONLY);
   assert(fd >= 0);
   const char *msg = "hello world";
@@ -35,7 +37,6 @@ int main() {
   assert(node != NULL);
   printf("PASS: find found stattest.txt\n");
 
-  // stat it
   vstat_t stats;
   int result = f_stat(node, 0, &stats);
   assert(result == 0);

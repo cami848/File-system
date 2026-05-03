@@ -430,14 +430,15 @@ int main(int argc, char *argv[]) {
       if (cmd.cmd1_argv[1] == NULL) {
         fprintf(stderr, "touch: missing filename\n");
       } else {
-        vfd_t fd = f_open(parent_dir(cmd.cmd1_argv[1]), path_name(cmd.cmd1_argv[1]), O_CREAT | O_WRONLY);
+        vnode_t *parent = parent_dir(cmd.cmd1_argv[1]);
+        vfd_t fd = f_open(parent, path_name(cmd.cmd1_argv[1]), O_CREAT | O_WRONLY);
         if (fd < 0) {
           if (fs_errno == ENAMETOOLONG)
             fprintf(stderr, "touch: file name too long\n");
           else
             fprintf(stderr, "touch: could not create file\n");
         } else {
-          f_close(fs_cwd, fd);
+          f_close(parent, fd);
         }
       }
       goto free;
@@ -490,21 +491,29 @@ int main(int argc, char *argv[]) {
         inode_t parent_inode;
         read_inode(node->parent->inode, &parent_inode);
         uint8_t buf[BLOCK_SIZE];
-        fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
-        fread(buf, BLOCK_SIZE, 1, disk);
-
-        dir_entry_t *entries = (dir_entry_t *)buf;
         int count = BLOCK_SIZE / sizeof(dir_entry_t);
-        for (int i = 0; i < count; i++) {
-          if (strcmp(entries[i].name, path_name(cmd.cmd1_argv[1])) == 0) {
-            strncpy(entries[i].name, path_name(cmd.cmd1_argv[2]), 58);
-            entries[i].name[58] = '\0';
+        for (int b = 0; b < N_DBLOCKS; b++) {
+          if (parent_inode.dblocks[b] == 0) break;
+          memset(buf, 0, BLOCK_SIZE);
+          fseek(disk, parent_inode.dblocks[b] * BLOCK_SIZE, SEEK_SET);
+          fread(buf, BLOCK_SIZE, 1, disk);
+          dir_entry_t *entries = (dir_entry_t *)buf;
+          int found = 0;
+          for (int i = 0; i < count; i++) {
+            if (strcmp(entries[i].name, path_name(cmd.cmd1_argv[1])) == 0) {
+              strncpy(entries[i].name, path_name(cmd.cmd1_argv[2]), 58);
+              entries[i].name[58] = '\0';
+              found = 1;
+              break;
+            }
+          }
+          if (found) {
+            fseek(disk, parent_inode.dblocks[b] * BLOCK_SIZE, SEEK_SET);
+            fwrite(buf, BLOCK_SIZE, 1, disk);
+            fflush(disk);
             break;
           }
         }
-        fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
-        fwrite(buf, BLOCK_SIZE, 1, disk);
-        fflush(disk);
         goto free;
       }
     }
@@ -578,6 +587,11 @@ int main(int argc, char *argv[]) {
           continue;
         }
         char *buf = (char *)malloc(size + 1);
+        if (buf == NULL) {
+          fprintf(stderr, "cat: out of memory.\n");
+          f_close(node, fd);
+          continue;
+        }
         buf[size] = '\0';
         f_read(node, buf, size, 1, fd);
         printf("%s", buf);

@@ -2,19 +2,18 @@
  Filename: test_f_open.c
  Test f_open
  Expected:
- === Test f_open ===
 PASS: f_open succeeded in creating a new file
 PASS: f_open succeeded in returning EINVAL for no parent node.
 PASS: f_open succeeded in returning EINVAL for null filename
 PASS: f_open succeeded in opening an existing file
-PASS: f_open succeeded in returning EEXIST for calling O_CREAT on an existing
-file PASS: f_open returned ENAMETOOLONG for filename > 58 chars PASS: f_open
-returned EINVAL for conflicting access mode flags PASS: f_open returned ENOENT
-for missing file without O_CREAT PASS: f_open returned EISDIR when filename is a
-directory PASS: f_open returned ENOTDIR when vnode is a file, not a directory
+PASS: f_open succeeded in returning EEXIST for calling O_CREAT on an existing file 
+PASS: f_open returned ENAMETOOLONG for filename > 58 chars
+PASS: f_open returned EINVAL for conflicting access mode flags
+PASS: f_open returned ENOENT for missing file without O_CREAT
+PASS: f_open returned EISDIR when filename is a directory
+PASS: f_open returned ENOTDIR when vnode is a file, not a directory
 PASS: f_open with O_TRUNC truncated file to 0 bytes
-
-=== ALL TESTS PASSED ===
+ALL TESTS PASSED
 
 */
 #include "fs.h"
@@ -26,7 +25,7 @@ PASS: f_open with O_TRUNC truncated file to 0 bytes
 #include <stdlib.h>
 #include <string.h>
 
-#define TEST_DISK "TEST_DISK"                                              
+#define TEST_DISK "TEST_DISK"
 
 static int creates_file(vnode_t *vn, const char *filename, int flags) {
   vfd_t fd = f_open(vn, filename, flags);
@@ -132,17 +131,15 @@ static void test_f_open() {
 }
 
 int main() {
-  printf("\n=== Test f_open ===\n");
-
-  system("./format -f " TEST_DISK " > /dev/null 2>&1");
+  system("./format -f " TEST_DISK " ");
 
   if (init_fs(TEST_DISK) < 0) {
-    printf("FATAL: could not load " TEST_DISK "\n");
+    printf("Could not load disk\n");
     return 1;
   }
 
   test_f_open();
-  printf("\n=== ALL TESTS PASSED ===\n");
+  printf("\nALL TESTS PASSED\n");
 
   cleanup_fs();
 }

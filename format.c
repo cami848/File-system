@@ -148,11 +148,11 @@ int main(int argc, char *argv[]) {
     format_disk(filename, total_blocks);
 
 // print disk
-    printf("Superblock: %u total blocks, %u free blocks, %u free inodes\n",
-           total_blocks, total_blocks - DATA_START - 1, (uint32_t)TOTAL_INODES - 1);
-    printf("Inode table: blocks %d-%d (%d inodes)\n",
-           INODE_TABLE_START, INODE_TABLE_START + INODE_TABLE_BLOCKS - 1, TOTAL_INODES);
-    printf("Data region: starts at block %d\n", DATA_START);
+    // printf("Superblock: %u total blocks, %u free blocks, %u free inodes\n",
+    //        total_blocks, total_blocks - DATA_START - 1, (uint32_t)TOTAL_INODES - 1);
+    // printf("Inode table: blocks %d-%d (%d inodes)\n",
+    //        INODE_TABLE_START, INODE_TABLE_START + INODE_TABLE_BLOCKS - 1, TOTAL_INODES);
+    // printf("Data region: starts at block %d\n", DATA_START);
 
     return 0;
   }

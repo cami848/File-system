@@ -2,7 +2,6 @@
  Filename: test_mkdir.c
  Test mk_dir
  Expected:
--=== Test f_mkdir ===
 PASS: f_mkdir created docs
 PASS: docs exists in tree.
 PASS: docs is a directory.
@@ -13,7 +12,7 @@ PASS: f_mkdir returned ENOTDIR for file vnode
 PASS: f_mkdir returned EINVAL for an invalid name
 PASS: f_mkdir returned EINVAL for an invalid name with /
 
-=== ALL TESTS PASSED ===
+ALL TESTS PASSED
 */
 
 #include "fs.h"
@@ -28,10 +27,9 @@ PASS: f_mkdir returned EINVAL for an invalid name with /
 #define TEST_DISK "TEST_DISK"
 
 int main() {
-  printf("=== Test f_mkdir ===\n");
-  system("./format -f " TEST_DISK " > /dev/null 2>&1");
+  system("./format -f " TEST_DISK " ");
   if (init_fs(TEST_DISK) < 0) {
-    printf("FATAL: could not load disk\n");
+    printf("Could not load disk\n");
     return 1;
   }
 
@@ -88,6 +86,6 @@ int main() {
 
   cleanup_fs();
   system("rm -f " TEST_DISK);
-  printf("\n=== ALL TESTS PASSED ===\n");
+  printf("\nALL TESTS PASSED\n");
   return 0;
 }

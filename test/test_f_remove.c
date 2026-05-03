@@ -2,7 +2,6 @@
  Filename: test_f_remove.c
  Test f_remove
  Expected:
-=== Test f_remove ===
 PASS: f_remove returns 0 for valid file (fd=0)
 PASS: file is gone from parent after removal
 PASS: f_remove returns 0 when removing an open file
@@ -12,7 +11,7 @@ PASS: f_remove returns -1 for negative fd
 PASS: f_remove returns -1 for out-of-range fd
 PASS: f_remove returns -1 for directory vnode
 
-=== ALL TESTS PASSED ===
+ALL TESTS PASSED
 */
 #include "fs.h"
 #include "vfs.h"
@@ -26,10 +25,9 @@ PASS: f_remove returns -1 for directory vnode
 #define TEST_DISK "TEST_DISK"
 
 int main() {
-  printf("=== Test f_remove ===\n");
-  system("./format -f " TEST_DISK " > /dev/null 2>&1");
+  system("./format -f " TEST_DISK " ");
   if (init_fs(TEST_DISK) < 0) {
-    printf("FATAL: could not load disk\n");
+    printf("Could not load disk\n");
     return 1;
   }
 
@@ -83,6 +81,6 @@ int main() {
 
   cleanup_fs();
   system("rm -f " TEST_DISK);
-  printf("\n=== ALL TESTS PASSED ===\n");
+  printf("\nALL TESTS PASSED\n");
   return 0;
 }

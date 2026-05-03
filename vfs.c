@@ -26,6 +26,8 @@ vnode_t *fs_cwd = NULL;
 
 // read an inode from the inode table by number
 void read_inode(int inode_num, inode_t *inode) {
+  // prevent memory leaks
+  memset(inode, 0, sizeof(inode_t));
   uint32_t block = INODE_TABLE_START + (inode_num / 4);
   uint32_t offset = (inode_num % 4) * sizeof(inode_t);
   fseek(disk, block * BLOCK_SIZE + offset, SEEK_SET);
@@ -39,6 +41,7 @@ void write_inode(int inode_num, inode_t *inode) {
   uint32_t offset = (inode_num % 4) * sizeof(inode_t);
   fseek(disk, block * BLOCK_SIZE + offset, SEEK_SET);
   fwrite(inode, sizeof(inode_t), 1, disk);
+ // flush all pending data
   fflush(disk);
   return;
 }
@@ -51,7 +54,9 @@ int alloc_inode() {
   for (int i = 0; i < TOTAL_INODES; i++) {
     int byte = i / 8;
     int bit = 7 - (i % 8);
+    // check if bit is already set
     if (!(bitmap[byte] & (1 << bit))) {
+      // set bit to 1 if unused
       bitmap[byte] |= (1 << bit);
       fseek(disk, INODE_BITMAP_BLOCK * BLOCK_SIZE, SEEK_SET);
       fwrite(bitmap, BLOCK_SIZE, 1, disk);
@@ -133,13 +138,13 @@ int init_fs(const char *filename) {
 }
 
 int load_tree(vnode_t *parent) {
-
   if (parent->children != NULL) {
     return 0;
   }
 
   // Read parent's inode
   inode_t inode;
+  memset(&inode, 0, sizeof(inode_t));
   read_inode(parent->inode, &inode);
 
   int count = BLOCK_SIZE / sizeof(dir_entry_t);
@@ -150,6 +155,7 @@ int load_tree(vnode_t *parent) {
       continue;
 
     uint8_t buf[BLOCK_SIZE];
+    memset(buf, 0, BLOCK_SIZE);
     fseek(disk, inode.dblocks[b] * BLOCK_SIZE, SEEK_SET);
     fread(buf, BLOCK_SIZE, 1, disk);
     dir_entry_t *entries = (dir_entry_t *)buf;
@@ -191,6 +197,7 @@ int load_tree(vnode_t *parent) {
   }
   return 0;
 }
+
 void free_vnode(vnode_t *vn) {
   if (vn == NULL) {
     return;
@@ -238,6 +245,7 @@ vnode_t *find_child(vnode_t *parent, const char *name) {
 // traverses vnode tree by path
 vnode_t *find(vnode_t *root, const char *path) {
   vnode_t *current = root;
+  // copies path so original string does not get destroyed
   char *copy = strdup(path);
   char *token = strtok(copy, "/");
 
@@ -263,7 +271,7 @@ void print_path(vnode_t *vn) {
   printf("%s/", vn->name);
 }
 
-// add a dir_entry to  a directory's data block
+// add a dir_entry to a directory's data block
 int add_dir_entry(vnode_t *parent, const char *name, int inode_num, int type) {
   inode_t parent_node;
   read_inode(parent->inode, &parent_node);
@@ -271,6 +279,7 @@ int add_dir_entry(vnode_t *parent, const char *name, int inode_num, int type) {
   int count = BLOCK_SIZE / sizeof(dir_entry_t);
 
   for (int i = 0; i < N_DBLOCKS; i++) {
+    // find the block with  entry directories already in it
     if (parent_node.dblocks[i] == 0) {
       continue;
     }
@@ -301,6 +310,8 @@ int add_dir_entry(vnode_t *parent, const char *name, int inode_num, int type) {
     if (new_block == -1) {
       return -1;
     }
+    // Re-read parent inode to avoid stale data if concurrency is possible
+    read_inode(parent->inode, &parent_node);
     parent_node.dblocks[k] = new_block;
     write_inode(parent->inode, &parent_node);
 
@@ -314,18 +325,28 @@ int add_dir_entry(vnode_t *parent, const char *name, int inode_num, int type) {
 
     fseek(disk, new_block * BLOCK_SIZE, SEEK_SET);
     fwrite(buf, BLOCK_SIZE, 1, disk);
-    return 0;
+    break;
   }
-  return -1;
+  return 0;
 }
 
 // decrements free_nodes and free_blocks in superblock
-void update_superblock() {
+void decrement_superblock() {
   superblock_t sb;
   fseek(disk, SUPERBLOCK_BLOCK * BLOCK_SIZE, SEEK_SET);
   fread(&sb, sizeof(superblock_t), 1, disk);
   sb.free_inodes--;
   sb.free_blocks--;
+  fseek(disk, SUPERBLOCK_BLOCK * BLOCK_SIZE, SEEK_SET);
+  fwrite(&sb, sizeof(superblock_t), 1, disk);
+}
+
+void increment_superblock() {
+  superblock_t sb;
+  fseek(disk, SUPERBLOCK_BLOCK * BLOCK_SIZE, SEEK_SET);
+  fread(&sb, sizeof(superblock_t), 1, disk);
+  sb.free_inodes++;
+  sb.free_blocks++;
   fseek(disk, SUPERBLOCK_BLOCK * BLOCK_SIZE, SEEK_SET);
   fwrite(&sb, sizeof(superblock_t), 1, disk);
 }
@@ -456,7 +477,7 @@ vfd_t f_open(vnode_t *vn, const char *filename, int flags) {
     add_dir_entry(vn, filename, new_inode_num, TYPE_FILE);
 
     // update superblock
-    update_superblock();
+    decrement_superblock();
 
     // add to vnode tree
     vnode_t *new_vnode = (vnode_t *)malloc(sizeof(vnode_t));
@@ -575,6 +596,7 @@ size_t f_write(vnode_t *vn, void *data, size_t size, vfd_t fd) {
   fseek(disk, fd_table[fd].inode.dblocks[0] * BLOCK_SIZE + fd_table[fd].offset,
         SEEK_SET);
   fwrite(data, size, 1, disk);
+  fflush(disk);
 
   fd_table[fd].offset += size;
   if (fd_table[fd].offset > (int)fd_table[fd].inode.size) {
@@ -620,11 +642,6 @@ int f_seek(vnode_t *vn, vfd_t fd, off_t offset, int whence) {
     return -1;
   }
 
-  if (vn->type == TYPE_DIR) {
-    fs_errno = EISDIR;
-    return -1;
-  }
-
   if (fd < 0 || fd >= MAX_OPEN_FILES) {
     fs_errno = EBADF;
     return -1;
@@ -632,6 +649,11 @@ int f_seek(vnode_t *vn, vfd_t fd, off_t offset, int whence) {
 
   if (!fd_table[fd].used) {
     fs_errno = EBADF;
+    return -1;
+  }
+
+  if (fd_table[fd].vnode->type == TYPE_DIR) {
+    fs_errno = EISDIR;
     return -1;
   }
 
@@ -698,7 +720,7 @@ int f_remove(vnode_t *vn, vfd_t fd) {
     return -1;
   }
 
-  if (fd != 0) {
+  if (fd > 0 && fd_table[fd].used) {
     f_close(vn, fd);
   }
   inode_t inode;
@@ -717,19 +739,29 @@ int f_remove(vnode_t *vn, vfd_t fd) {
   read_inode(parent->inode, &parent_inode);
 
   uint8_t buf[BLOCK_SIZE];
-  fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
-  fread(buf, BLOCK_SIZE, 1, disk);
-
-  dir_entry_t *entries = (dir_entry_t *)buf;
   int count = BLOCK_SIZE / sizeof(dir_entry_t);
-  for (int i = 0; i < count; i++) {
-    if (strcmp(entries[i].name, vn->name) == 0) {
-      memset(&entries[i], 0, sizeof(dir_entry_t));
+  for (int b = 0; b < N_DBLOCKS; b++) {
+    if (parent_inode.dblocks[b] == 0) {
+      break;
+    }
+    memset(buf, 0, BLOCK_SIZE);
+    fseek(disk, parent_inode.dblocks[b] * BLOCK_SIZE, SEEK_SET);
+    fread(buf, BLOCK_SIZE, 1, disk);
+    dir_entry_t *entries = (dir_entry_t *)buf;
+    int found = 0;
+    for (int i = 0; i < count; i++) {
+      if (strcmp(entries[i].name, vn->name) == 0) {
+        memset(&entries[i], 0, sizeof(dir_entry_t));
+        found = 1;
+        break;
+      }
+    }
+    if (found) {
+      fseek(disk, parent_inode.dblocks[b] * BLOCK_SIZE, SEEK_SET);
+      fwrite(buf, BLOCK_SIZE, 1, disk);
       break;
     }
   }
-  fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
-  fwrite(buf, BLOCK_SIZE, 1, disk);
 
   if (parent->children == vn) {
     parent->children = vn->next;
@@ -744,6 +776,7 @@ int f_remove(vnode_t *vn, vfd_t fd) {
   }
 
   free(vn);
+  increment_superblock();
   return 0;
 }
 
@@ -752,7 +785,12 @@ vnode_t *dir_positions[64] = {NULL};
 int dir_states[64] = {0}; // 0=., 1=.., 2=children
 
 vfd_t f_opendir(vnode_t *vn) {
-  if (vn == NULL || vn->type != TYPE_DIR) {
+  if (vn == NULL) {
+    fs_errno = EINVAL;
+    return -1;
+  }
+  if (vn->type != TYPE_DIR) {
+    fs_errno = ENOTDIR;
     return -1;
   }
   load_tree(vn);
@@ -898,7 +936,7 @@ int f_mkdir(vnode_t *vn, const char *path) {
     return -1;
   }
 
-  update_superblock();
+  decrement_superblock();
 
   vnode_t *new_vnode = (vnode_t *)malloc(sizeof(vnode_t));
   memset(new_vnode, 0, sizeof(vnode_t));
@@ -968,19 +1006,29 @@ int f_rmdir(vnode_t *vn, const char *path) {
   read_inode(vn->inode, &parent_inode);
 
   uint8_t buf[BLOCK_SIZE];
-  fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
-  fread(buf, BLOCK_SIZE, 1, disk);
-
-  dir_entry_t *entries = (dir_entry_t *)buf;
   int count = BLOCK_SIZE / sizeof(dir_entry_t);
-  for (int i = 0; i < count; i++) {
-    if (strcmp(entries[i].name, directory->name) == 0) {
-      memset(&entries[i], 0, sizeof(dir_entry_t));
+  for (int b = 0; b < N_DBLOCKS; b++) {
+    if (parent_inode.dblocks[b] == 0) {
+      break;
+    }
+    memset(buf, 0, BLOCK_SIZE);
+    fseek(disk, parent_inode.dblocks[b] * BLOCK_SIZE, SEEK_SET);
+    fread(buf, BLOCK_SIZE, 1, disk);
+    dir_entry_t *entries = (dir_entry_t *)buf;
+    int found = 0;
+    for (int i = 0; i < count; i++) {
+      if (strcmp(entries[i].name, directory->name) == 0) {
+        memset(&entries[i], 0, sizeof(dir_entry_t));
+        found = 1;
+        break;
+      }
+    }
+    if (found) {
+      fseek(disk, parent_inode.dblocks[b] * BLOCK_SIZE, SEEK_SET);
+      fwrite(buf, BLOCK_SIZE, 1, disk);
       break;
     }
   }
-  fseek(disk, parent_inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
-  fwrite(buf, BLOCK_SIZE, 1, disk);
 
   if (vn->children == directory) {
     vn->children = directory->next;
@@ -994,6 +1042,7 @@ int f_rmdir(vnode_t *vn, const char *path) {
     }
   }
   free(directory);
+  increment_superblock();
   return 0;
 }
 
