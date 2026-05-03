@@ -1,6 +1,7 @@
 [![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/oX1fPKb5)
 
 Implemented Commands:
+
 ls - lists all the files in the current or specified directory. Support flags -a and -l.
 
 mkdir - creates a directory
@@ -27,10 +28,9 @@ Redirection
 
 chmod - changes the permissions mode of a file. Support absolute mode and symbolic mode.
 
+Allow users to pass paths
 
 Need to Implement:
-
-Allow users to pass paths
 
 f_mount: mount a specified file system into your directory tree at a specified location.
 

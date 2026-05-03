@@ -141,48 +141,53 @@ int load_tree(vnode_t *parent) {
   // Read parent's inode
   inode_t inode;
   read_inode(parent->inode, &inode);
-  // Read first data block
-  uint8_t buf[BLOCK_SIZE];
-  fseek(disk, inode.dblocks[0] * BLOCK_SIZE, SEEK_SET);
-  fread(buf, BLOCK_SIZE, 1, disk);
 
-  dir_entry_t *entries = (dir_entry_t *)buf;
   int count = BLOCK_SIZE / sizeof(dir_entry_t);
-
   vnode_t *prev = NULL;
-  for (int i = 0; i < count; i++) {
-    if (entries[i].name[0] == '\0') {
-      continue;
-    }
-    if (strcmp(entries[i].name, ".") == 0) {
-      continue;
-    }
-    if (strcmp(entries[i].name, "..") == 0) {
-      continue;
-    }
-    // Read the entry's node
-    inode_t child_inode;
-    read_inode(entries[i].inode_num, &child_inode);
 
-    // Build vnode
-    vnode_t *child = (vnode_t *)malloc(sizeof(vnode_t));
-    child->vnode_number = entries[i].inode_num;
-    strncpy(child->name, entries[i].name, 254);
-    child->name[254] = '\0';
-    child->parent = parent;
-    child->permissions = child_inode.mode;
-    child->type = entries[i].type;
-    child->inode = entries[i].inode_num;
-    child->children = NULL;
-    child->next = NULL;
+  for (int b = 0; b < N_DBLOCKS; b++) {
+    if (inode.dblocks[b] == 0)
+      continue;
 
-    // Add to parent's child list
-    if (prev == NULL) {
-      parent->children = child;
-    } else {
-      prev->next = child;
+    uint8_t buf[BLOCK_SIZE];
+    fseek(disk, inode.dblocks[b] * BLOCK_SIZE, SEEK_SET);
+    fread(buf, BLOCK_SIZE, 1, disk);
+    dir_entry_t *entries = (dir_entry_t *)buf;
+
+    for (int i = 0; i < count; i++) {
+      if (entries[i].name[0] == '\0') {
+        continue;
+      }
+      if (strcmp(entries[i].name, ".") == 0) {
+        continue;
+      }
+      if (strcmp(entries[i].name, "..") == 0) {
+        continue;
+      }
+      // Read the entry's node
+      inode_t child_inode;
+      read_inode(entries[i].inode_num, &child_inode);
+
+      // Build vnode
+      vnode_t *child = (vnode_t *)malloc(sizeof(vnode_t));
+      child->vnode_number = entries[i].inode_num;
+      strncpy(child->name, entries[i].name, 254);
+      child->name[254] = '\0';
+      child->parent = parent;
+      child->permissions = child_inode.mode;
+      child->type = entries[i].type;
+      child->inode = entries[i].inode_num;
+      child->children = NULL;
+      child->next = NULL;
+
+      // Add to parent's child list
+      if (prev == NULL) {
+        parent->children = child;
+      } else {
+        prev->next = child;
+      }
+      prev = child;
     }
-    prev = child;
   }
   return 0;
 }
@@ -398,7 +403,6 @@ vfd_t f_open(vnode_t *vn, const char *filename, int flags) {
     if ((flags & O_TRUNC) &&
         (access_mode == O_WRONLY || access_mode == O_RDWR)) {
       inode.size = 0;
-      memset(inode.dblocks, 0, sizeof(inode.dblocks));
       write_inode(child->inode, &inode);
     }
 
@@ -438,6 +442,8 @@ vfd_t f_open(vnode_t *vn, const char *filename, int flags) {
     inode_t new_inode;
     memset(&new_inode, 0, sizeof(inode_t));
     new_inode.mode = __S_IFREG | S_IRUSR | S_IWUSR;
+    new_inode.uid = (uint32_t)getuid();
+    new_inode.gid = (uint32_t)getgid();
     new_inode.nlink = 1;
     new_inode.size = 0;
     new_inode.dblocks[0] = new_block_num;
@@ -866,6 +872,8 @@ int f_mkdir(vnode_t *vn, const char *path) {
   inode_t new_inode;
   memset(&new_inode, 0, sizeof(inode_t));
   new_inode.mode = __S_IFDIR | S_IRUSR | S_IWUSR | S_IXUSR;
+  new_inode.uid = (uint32_t)getuid();
+  new_inode.gid = (uint32_t)getgid();
   new_inode.nlink = 2;
   new_inode.size = 2 * sizeof(dir_entry_t);
   new_inode.dblocks[0] = new_block_num;
