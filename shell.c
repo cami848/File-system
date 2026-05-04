@@ -167,7 +167,9 @@ static vnode_t *parent_dir(const char *path) {
   char tmp[256];
   strncpy(tmp, path, 255);
   tmp[255] = '\0';
+  // finds the last /
   char *slash = strrchr(tmp, '/');
+  // there is no /
   if (slash == NULL) {
     return fs_cwd;
   }
@@ -181,6 +183,7 @@ static vnode_t *parent_dir(const char *path) {
 }
 
 static const char *path_name(const char *path) {
+  // finds the last slash
   const char *slash = strrchr(path, '/');
   if (slash) {
     return slash + 1;
@@ -362,8 +365,19 @@ int main(int argc, char *argv[]) {
           _exit(0);
         }
         if (strcmp(cmd.cmd1_argv[0], "ls") == 0) {
-          vfd_t lfd = f_opendir(fs_cwd);
-          vdir_t *entry = f_readdir(fs_cwd, lfd);
+          vnode_t *ls_dir = fs_cwd;
+          for (int i = 1; cmd.cmd1_argv[i] != NULL; i++) {
+            if (cmd.cmd1_argv[i][0] != '-') {
+              ls_dir = find_path(cmd.cmd1_argv[i]);
+              if (ls_dir == NULL) {
+                fprintf(stderr, "ls: %s not found\n", cmd.cmd1_argv[i]);
+                fflush(stderr);
+                _exit(1);
+              }
+            }
+          }
+          vfd_t lfd = f_opendir(ls_dir);
+          vdir_t *entry = f_readdir(ls_dir, lfd);
           while (entry && entry->valid == 1) {
             if (strcmp(entry->filename, ".") != 0 &&
                 strcmp(entry->filename, "..") != 0) {
@@ -373,11 +387,11 @@ int main(int argc, char *argv[]) {
                 printf("%s ", entry->filename);
               }
             }
-            entry = f_readdir(fs_cwd, lfd);
+            entry = f_readdir(ls_dir, lfd);
           }
           printf("\n");
           fflush(stdout);
-          f_closedir(fs_cwd, lfd);
+          f_closedir(ls_dir, lfd);
           _exit(0);
         }
         execvp(cmd.cmd1_argv[0], cmd.cmd1_argv);
@@ -601,7 +615,7 @@ int main(int argc, char *argv[]) {
           fprintf(stderr, "mv: %s not found.\n", cmd.cmd1_argv[1]);
           goto free;
         }
-        vnode_t *dest = find_child(node->parent, path_name(cmd.cmd1_argv[2]));
+        vnode_t *dest = find_child(parent_dir(cmd.cmd1_argv[2]), path_name(cmd.cmd1_argv[2]));
         if (dest != NULL) {
           fprintf(stderr, "mv: %s already exists.\n", cmd.cmd1_argv[2]);
           goto free;

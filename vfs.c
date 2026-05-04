@@ -55,8 +55,10 @@ void write_inode(int inode_num, inode_t *inode) {
 int alloc_inode() {
   uint8_t bitmap[BLOCK_SIZE];
   fseek(disk, INODE_BITMAP_BLOCK * BLOCK_SIZE, SEEK_SET);
-  fread(bitmap, BLOCK_SIZE, 1, disk);
-
+  if (fread(bitmap, BLOCK_SIZE, 1, disk) != 1) {
+    fprintf(stderr, "alloc_inode: failed to read inode bitmap.\n");
+    return -1;
+  }
   for (int i = 0; i < TOTAL_INODES; i++) {
     int byte = i / 8;
     int bit = 7 - (i % 8);
@@ -75,11 +77,17 @@ int alloc_inode() {
 int alloc_block() {
   uint8_t bitmap[BLOCK_SIZE];
   fseek(disk, DATA_BITMAP_BLOCK * BLOCK_SIZE, SEEK_SET);
-  fread(bitmap, BLOCK_SIZE, 1, disk);
+  if (fread(bitmap, BLOCK_SIZE, 1, disk) != 1) {
+    fprintf(stderr, "alloc_block: failed to read data bitmap.\n");
+    return -1;
+  }
 
   superblock_t sb;
   fseek(disk, SUPERBLOCK_BLOCK * BLOCK_SIZE, SEEK_SET);
-  fread(&sb, sizeof(superblock_t), 1, disk);
+  if (fread(&sb, sizeof(superblock_t), 1, disk) != 1) {
+    fprintf(stderr, "alloc_block: failed to read superblock.\n");
+    return -1;
+  }
 
   int total_data_blocks = sb.total_blocks - DATA_START;
 
@@ -356,6 +364,7 @@ void decrement_superblock() {
   sb.free_blocks--;
   fseek(disk, SUPERBLOCK_BLOCK * BLOCK_SIZE, SEEK_SET);
   fwrite(&sb, sizeof(superblock_t), 1, disk);
+  fflush(disk);
 }
 
 // increments free_nodes and free_blocks in superblock
@@ -367,6 +376,7 @@ void increment_superblock() {
   sb.free_blocks++;
   fseek(disk, SUPERBLOCK_BLOCK * BLOCK_SIZE, SEEK_SET);
   fwrite(&sb, sizeof(superblock_t), 1, disk);
+  fflush(disk);
 }
 
 // appends a vnode to a parent's children list
@@ -590,6 +600,7 @@ size_t f_read(vnode_t *vn, void *data, size_t size, int num, vfd_t fd) {
   fread(data, total_size, 1, disk);
   fd_table[fd].offset += total_size;
   fd_table[fd].inode.atime = (uint32_t)time(NULL);
+  write_inode(fd_table[fd].vnode->inode, &fd_table[fd].inode);
   return total_size;
 }
 
@@ -640,6 +651,8 @@ size_t f_write(vnode_t *vn, void *data, size_t size, vfd_t fd) {
   }
   fd_table[fd].inode.mtime = (uint32_t)time(NULL);
   fd_table[fd].inode.ctime = (uint32_t)time(NULL);
+  write_inode(fd_table[fd].vnode->inode, &fd_table[fd].inode);
+  fflush(disk);
 
   return size;
 }

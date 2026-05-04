@@ -43,7 +43,8 @@ mv doesn't move files, just renames (may be fine)
 
 f_seek - negative offsets
 
-redirection ls is ignoring path arguments - ex: ls dir > output.txt
+redirection ls doesn't check for flags
+
 
 Did Not Implement:
 
@@ -60,6 +61,9 @@ f_write getting stale data - fixed with fflush
 Touch dealing with files already created  - added a check
 
 mv didn't check if the destination name already exists - added a check
+
+redirection has bugs - commands falling to execp - cannot alloc inode when creating file when I run this command - ex: ls dir > output.txt - fixed with rewriting commands to run specifically with redirection code, adding in fflush, and updating method to find path
+
 
 
 
