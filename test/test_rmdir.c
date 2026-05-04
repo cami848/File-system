@@ -40,19 +40,19 @@ int main() {
   assert(find_child(fs_root, "empty") == NULL);
   printf("PASS: directory is gone from parent after removal\n");
 
-  assert(f_mkdir(fs_root, "withfiles") == 0);
-  vnode_t *withfiles = find_child(fs_root, "withfiles");
-  assert(withfiles != NULL);
-  vfd_t fd = f_open(withfiles, "a.txt", O_CREAT | O_WRONLY);
+  assert(f_mkdir(fs_root, "dir") == 0);
+  vnode_t *dir = find_child(fs_root, "dir");
+  assert(dir != NULL);
+  vfd_t fd = f_open(dir, "a.txt", O_CREAT | O_WRONLY);
   assert(fd >= 0);
-  f_close(withfiles, fd);
-  fd = f_open(withfiles, "b.txt", O_CREAT | O_WRONLY);
+  f_close(dir, fd);
+  fd = f_open(dir, "b.txt", O_CREAT | O_WRONLY);
   assert(fd >= 0);
-  f_close(withfiles, fd);
-  result = f_rmdir(fs_root, "withfiles");
+  f_close(dir, fd);
+  result = f_rmdir(fs_root, "dir");
   assert(result == 0);
   printf("PASS: f_rmdir returns 0 for directory with files\n");
-  assert(find_child(fs_root, "withfiles") == NULL);
+  assert(find_child(fs_root, "dir") == NULL);
   printf("PASS: directory with files is gone from parent after removal\n");
 
   assert(f_mkdir(fs_root, "outer") == 0);
@@ -65,7 +65,7 @@ int main() {
   assert(find_child(fs_root, "outer") == NULL);
   printf("PASS: nested directory is gone from parent after removal\n");
 
-  result = f_rmdir(NULL, "anything");
+  result = f_rmdir(NULL, "camille");
   assert(result == -1);
   printf("PASS: f_rmdir returns -1 for NULL vnode\n");
 
@@ -82,7 +82,7 @@ int main() {
   f_close(fs_root, fd);
   vnode_t *file_node = find_child(fs_root, "file.txt");
   assert(file_node != NULL);
-  result = f_rmdir(file_node, "anything");
+  result = f_rmdir(file_node, "camille");
   assert(result == -1);
   printf("PASS: f_rmdir returns -1 for file vnode\n");
 

@@ -43,7 +43,7 @@ static void test_f_read() {
   f_close(fs_root, fd);
   assert(n == 25);
   assert(memcmp(buf, "Hello. I am a Test File.", 25) == 0);
-  printf("PASS: f_read correctly reads full file");
+  printf("PASS: f_read correctly reads full file\n");
 
   // reads some of a file
   memset(buf, 0, sizeof(buf));
@@ -52,7 +52,7 @@ static void test_f_read() {
   f_close(fs_root, fd);
   assert(n == 5);
   assert(memcmp(buf, "Hello", 5) == 0);
-  printf("PASS: f_read correctly reads a file partially");
+  printf("PASS: f_read correctly reads a file partially\n");
 
   // reads end of file
     fd = f_open(fs_root, "test.txt", O_RDONLY);
@@ -60,7 +60,7 @@ static void test_f_read() {
     n = f_read(fs_root, buf, 1, 10, fd);
     f_close(fs_root, fd);
     assert(n==0);
-    printf("PASS: f_read correctly reads the end of a file");
+    printf("PASS: f_read correctly reads the end of a file\n");
 
   // null vnode
   fd = f_open(fs_root, "test.txt", O_RDONLY);

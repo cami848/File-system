@@ -1,3 +1,10 @@
+/*
+Name: Camille Lopez
+Date: 5/03/2026
+Description: This program  format a file with my file system design and data
+structures.
+*/
+
 #include "fs.h"
 #include <assert.h>
 #include <errno.h>
@@ -128,31 +135,33 @@ int main(int argc, char *argv[]) {
     }
   }
 
-    // make sure disk size is not smaller than 1MB
-    if (disk_size < 1) {
-      fprintf(stderr, "Error: disk size needs to be at least 1MB\n");
-      return 1;
-    }
-
-    // calculation: 1MB = 1024 * 1024
-    uint32_t total_blocks = (disk_size * 1024 * 1024) / BLOCK_SIZE;
-
-    // make sure disk has enough space for metadata
-    if (total_blocks <= DATA_START + 1) {
-      fprintf(stderr, "Error: disk to small for metadata\n");
-      return 1;
-    }
-
-    printf("Formatting %s - %uMB (%u blocks)\n", filename, disk_size,
-           total_blocks);
-    format_disk(filename, total_blocks);
-
-// print disk
-    // printf("Superblock: %u total blocks, %u free blocks, %u free inodes\n",
-    //        total_blocks, total_blocks - DATA_START - 1, (uint32_t)TOTAL_INODES - 1);
-    // printf("Inode table: blocks %d-%d (%d inodes)\n",
-    //        INODE_TABLE_START, INODE_TABLE_START + INODE_TABLE_BLOCKS - 1, TOTAL_INODES);
-    // printf("Data region: starts at block %d\n", DATA_START);
-
-    return 0;
+  // make sure disk size is not smaller than 1MB
+  if (disk_size < 1) {
+    fprintf(stderr, "Error: disk size needs to be at least 1MB\n");
+    return 1;
   }
+
+  // calculation: 1MB = 1024 * 1024
+  uint32_t total_blocks = (disk_size * 1024 * 1024) / BLOCK_SIZE;
+
+  // make sure disk has enough space for metadata
+  if (total_blocks <= DATA_START + 1) {
+    fprintf(stderr, "Error: disk to small for metadata\n");
+    return 1;
+  }
+
+  printf("Formatting %s - %uMB (%u blocks)\n", filename, disk_size,
+         total_blocks);
+  format_disk(filename, total_blocks);
+
+  // print disk
+  // printf("Superblock: %u total blocks, %u free blocks, %u free inodes\n",
+  //        total_blocks, total_blocks - DATA_START - 1, (uint32_t)TOTAL_INODES
+  //        - 1);
+  // printf("Inode table: blocks %d-%d (%d inodes)\n",
+  //        INODE_TABLE_START, INODE_TABLE_START + INODE_TABLE_BLOCKS - 1,
+  //        TOTAL_INODES);
+  // printf("Data region: starts at block %d\n", DATA_START);
+
+  return 0;
+}

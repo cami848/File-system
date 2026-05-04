@@ -1,3 +1,9 @@
+/*
+Name: Camille Lopez
+Date: 05/03/2026
+Description: This program implements a virtual file system.
+*/
+
 #include "vfs.h"
 #include "fs.h"
 #include <errno.h>
@@ -152,7 +158,7 @@ int load_tree(vnode_t *parent) {
 
   for (int b = 0; b < N_DBLOCKS; b++) {
     if (inode.dblocks[b] == 0)
-      continue;
+      break;
 
     uint8_t buf[BLOCK_SIZE];
     memset(buf, 0, BLOCK_SIZE);
@@ -250,10 +256,18 @@ vnode_t *find(vnode_t *root, const char *path) {
   char *token = strtok(copy, "/");
 
   while (token != NULL) {
-    current = find_child(current, token);
-    if (current == NULL) {
-      free(copy);
-      return NULL;
+    if (strcmp(token, ".") == 0) {
+      // do nothing
+    } else if (strcmp(token, "..") == 0) {
+      if (current->parent != NULL && current->parent != current) {
+        current = current->parent;
+      }
+    } else {
+      current = find_child(current, token);
+      if (current == NULL) {
+        free(copy);
+        return NULL;
+      }
     }
     token = strtok(NULL, "/");
   }

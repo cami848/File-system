@@ -1,7 +1,7 @@
 /*
 Name: Camille Lopez
-Date: 02/08/2026
-Description: This program implements a pipe shell.
+Date: 5/03/2026
+Description: This program implements a shell to work with the new file system.
 */
 
 #include "fs.h"
@@ -324,28 +324,32 @@ int main(int argc, char *argv[]) {
         close(fd[1]);
         if (strcmp(cmd.cmd1_argv[0], "cat") == 0 && cmd.cmd1_argv[1] != NULL) {
           for (int i = 1; cmd.cmd1_argv[i] != NULL; i++) {
-            vnode_t *src = find_path(cmd.cmd1_argv[i]);
-            if (src == NULL) {
+            vnode_t *cat_path = find_path(cmd.cmd1_argv[i]);
+            if (cat_path == NULL) {
               fprintf(stderr, "cat: %s not found.\n", cmd.cmd1_argv[i]);
               continue;
             }
-            if (src->type == TYPE_DIR) {
+            if (cat_path->type == TYPE_DIR) {
               fprintf(stderr, "cat: %s is a directory.\n", cmd.cmd1_argv[i]);
               continue;
             }
             vstat_t stats;
-            f_stat(src, 0, &stats);
-            int rfd = f_open(parent_dir(cmd.cmd1_argv[i]),
+            f_stat(cat_path, 0, &stats);
+            int cfd = f_open(parent_dir(cmd.cmd1_argv[i]),
                              path_name(cmd.cmd1_argv[i]), O_RDONLY);
             char *buffer = (char *)malloc(stats.st_size + 1);
+            if (buffer == NULL) {
+              f_close(cat_path, cfd);
+              continue;
+            }
             buffer[stats.st_size] = '\0';
-            f_read(src, buffer, stats.st_size, 1, rfd);
+            f_read(cat_path, buffer, stats.st_size, 1, cfd);
             printf("%s", buffer);
-            f_close(src, rfd);
+            f_close(cat_path, cfd);
             free(buffer);
           }
-          printf("\n");
-          exit(0);
+          fflush(stdout);
+          _exit(0);
         }
         if (strcmp(cmd.cmd1_argv[0], "echo") == 0) {
           for (int i = 1; cmd.cmd1_argv[i] != NULL; i++) {
@@ -354,7 +358,8 @@ int main(int argc, char *argv[]) {
             printf("%s", cmd.cmd1_argv[i]);
           }
           printf("\n");
-          exit(0);
+          fflush(stdout);
+          _exit(0);
         }
         if (strcmp(cmd.cmd1_argv[0], "ls") == 0) {
           vfd_t lfd = f_opendir(fs_cwd);
@@ -371,11 +376,12 @@ int main(int argc, char *argv[]) {
             entry = f_readdir(fs_cwd, lfd);
           }
           printf("\n");
+          fflush(stdout);
           f_closedir(fs_cwd, lfd);
-          exit(0);
+          _exit(0);
         }
         execvp(cmd.cmd1_argv[0], cmd.cmd1_argv);
-        exit(1);
+        _exit(1);
       } else {
         close(fd[1]);
         waitpid(pid, NULL, 0);
@@ -523,16 +529,24 @@ int main(int argc, char *argv[]) {
       if (cmd.cmd1_argv[1] == NULL) {
         fprintf(stderr, "touch: missing filename\n");
       } else {
-        vnode_t *parent = parent_dir(cmd.cmd1_argv[1]);
-        vfd_t fd =
-            f_open(parent, path_name(cmd.cmd1_argv[1]), O_CREAT | O_WRONLY);
-        if (fd < 0) {
-          if (fs_errno == ENAMETOOLONG)
-            fprintf(stderr, "touch: file name too long\n");
-          else
-            fprintf(stderr, "touch: could not create file\n");
+        vnode_t *existing = find_path(cmd.cmd1_argv[1]);
+        if (existing != NULL) {
+          inode_t inode;
+          read_inode(existing->inode, &inode);
+          inode.mtime = (uint32_t)time(NULL);
+          write_inode(existing->inode, &inode);
         } else {
-          f_close(parent, fd);
+          vnode_t *parent = parent_dir(cmd.cmd1_argv[1]);
+          vfd_t fd =
+              f_open(parent, path_name(cmd.cmd1_argv[1]), O_CREAT | O_WRONLY);
+          if (fd < 0) {
+            if (fs_errno == ENAMETOOLONG)
+              fprintf(stderr, "touch: file name too long\n");
+            else
+              fprintf(stderr, "touch: could not create file\n");
+          } else {
+            f_close(parent, fd);
+          }
         }
       }
       goto free;
@@ -580,10 +594,16 @@ int main(int argc, char *argv[]) {
 
       if (cmd.cmd1_argv[1] == NULL || cmd.cmd1_argv[2] == NULL) {
         fprintf(stderr, "Usage: mv [old name] [new name]\n");
+        goto free;
       } else {
         vnode_t *node = find_path(cmd.cmd1_argv[1]);
         if (node == NULL) {
           fprintf(stderr, "mv: %s not found.\n", cmd.cmd1_argv[1]);
+          goto free;
+        }
+        vnode_t *dest = find_child(node->parent, path_name(cmd.cmd1_argv[2]));
+        if (dest != NULL) {
+          fprintf(stderr, "mv: %s already exists.\n", cmd.cmd1_argv[2]);
           goto free;
         }
         strncpy(node->name, path_name(cmd.cmd1_argv[2]), 254);
@@ -702,7 +722,6 @@ int main(int argc, char *argv[]) {
         f_close(node, fd);
         free(buf);
       }
-      printf("\n");
       goto free;
     }
 

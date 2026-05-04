@@ -67,6 +67,6 @@ int main() {
   printf("PASS: f_stat returned EINVAL for NULL stats\n");
 
   cleanup_fs();
-  printf("ALL TESTS PASSED\n");
+  printf("\nALL TESTS PASSED\n");
   return 0;
 }

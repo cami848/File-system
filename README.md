@@ -39,6 +39,12 @@ Errors: vnode contains invalid node information - didn't handle case
 
 Didn't handle ENXIO for f_seek - did not implement SEEK_DATA
 
+mv doesn't move files, just renames (may be fine)
+
+f_seek - negative offsets
+
+redirection ls is ignoring path arguments - ex: ls dir > output.txt
+
 Did Not Implement:
 
     f_mount: mount a specified file system into your directory tree at a specified location.
@@ -50,6 +56,10 @@ Did Not Implement:
 Previous Bugs/Limitations:
 
 f_write getting stale data - fixed with fflush
+
+Touch dealing with files already created  - added a check
+
+mv didn't check if the destination name already exists - added a check
 
 
 
