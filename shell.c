@@ -763,13 +763,16 @@ int main(int argc, char *argv[]) {
 
     if (strcmp(cmd.cmd1_argv[0], "rmdir") == 0) {
       if (cmd.cmd1_argv[1] == NULL) {
-        fprintf(stderr, "rmdir: missing file name.\n");
+        fprintf(stderr, "rmdir: missing dir name.\n");
         goto free;
       } else {
 
         if (f_rmdir(parent_dir(cmd.cmd1_argv[1]), path_name(cmd.cmd1_argv[1])) <
             0) {
-          fprintf(stderr, "rmdir: Could not remove %s\n", cmd.cmd1_argv[1]);
+          if (fs_errno == ENOTDIR)
+            fprintf(stderr, "rmdir: %s is not a directory\n", cmd.cmd1_argv[1]);
+          else
+            fprintf(stderr, "rmdir: Could not remove %s\n", cmd.cmd1_argv[1]);
         }
       }
       goto free;

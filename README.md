@@ -45,6 +45,8 @@ f_seek - negative offsets
 
 redirection ls doesn't check for flags
 
+chmod errors
+
 
 Did Not Implement:
 

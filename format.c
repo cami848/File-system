@@ -73,7 +73,7 @@ void format_disk(const char *filename, uint32_t total_blocks) {
   // root inode
   inode_t root;
   memset(&root, 0, sizeof(inode_t));
-  root.mode = S_IFDIR | S_IRUSR | S_IWUSR | S_IXUSR;
+  root.mode = S_IRUSR | S_IWUSR | S_IXUSR;
   root.uid = 0;
   root.gid = 0;
   root.nlink = 2;

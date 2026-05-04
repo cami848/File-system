@@ -508,7 +508,7 @@ vfd_t f_open(vnode_t *vn, const char *filename, int flags) {
     // write new inode
     inode_t new_inode;
     memset(&new_inode, 0, sizeof(inode_t));
-    new_inode.mode = __S_IFREG | S_IRUSR | S_IWUSR;
+    new_inode.mode = S_IRUSR | S_IWUSR;
     new_inode.uid = (uint32_t)getuid();
     new_inode.gid = (uint32_t)getgid();
     new_inode.nlink = 1;
@@ -981,7 +981,7 @@ int f_mkdir(vnode_t *vn, const char *path) {
 
   inode_t new_inode;
   memset(&new_inode, 0, sizeof(inode_t));
-  new_inode.mode = __S_IFDIR | S_IRUSR | S_IWUSR | S_IXUSR;
+  new_inode.mode = S_IRUSR | S_IWUSR | S_IXUSR;
   new_inode.uid = (uint32_t)getuid();
   new_inode.gid = (uint32_t)getgid();
   new_inode.nlink = 2;
@@ -1034,7 +1034,7 @@ int f_rmdir(vnode_t *vn, const char *path) {
     return -1;
   }
 
-  // if the vnode refers to a directory
+  // if the vnode refers to a file
   if (vn->type != TYPE_DIR) {
     fs_errno = ENOTDIR;
     return -1;
@@ -1048,6 +1048,10 @@ int f_rmdir(vnode_t *vn, const char *path) {
   vnode_t *directory = find_child(vn, path);
   if (directory == NULL) {
     fs_errno = ENOENT;
+    return -1;
+  }
+  if (directory->type != TYPE_DIR) {
+    fs_errno = ENOTDIR;
     return -1;
   }
   load_tree(directory);
