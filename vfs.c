@@ -41,7 +41,7 @@ void write_inode(int inode_num, inode_t *inode) {
   uint32_t offset = (inode_num % 4) * sizeof(inode_t);
   fseek(disk, block * BLOCK_SIZE + offset, SEEK_SET);
   fwrite(inode, sizeof(inode_t), 1, disk);
- // flush all pending data
+  // flush all pending data
   fflush(disk);
   return;
 }
@@ -221,7 +221,7 @@ void cleanup_fs() {
 
 // find a free fd slot
 int alloc_fd() {
-  for (int i = 0; i < MAX_OPEN_FILES; i++) {
+  for (int i = 1; i < MAX_OPEN_FILES; i++) {
     if (!fd_table[i].used) {
       return i;
     }
@@ -268,7 +268,10 @@ void print_path(vnode_t *vn) {
     return;
   }
   print_path(vn->parent);
-  printf("%s/", vn->name);
+  if (vn->parent != fs_root) {
+    printf("/");
+  }
+  printf("%s", vn->name);
 }
 
 // add a dir_entry to a directory's data block
@@ -341,6 +344,7 @@ void decrement_superblock() {
   fwrite(&sb, sizeof(superblock_t), 1, disk);
 }
 
+// increments free_nodes and free_blocks in superblock
 void increment_superblock() {
   superblock_t sb;
   fseek(disk, SUPERBLOCK_BLOCK * BLOCK_SIZE, SEEK_SET);
@@ -378,9 +382,17 @@ vfd_t f_open(vnode_t *vn, const char *filename, int flags) {
     fs_errno = EINVAL;
     return -1;
   }
+
   if (strlen(filename) > 58) {
     fs_errno = ENAMETOOLONG;
     return -1;
+  }
+
+  for (int i = 0; filename[i] != '\0'; i++) {
+    if (filename[i] == '/') {
+      fs_errno = EINVAL;
+      return -1;
+    }
   }
 
   // validate flags
@@ -417,6 +429,12 @@ vfd_t f_open(vnode_t *vn, const char *filename, int flags) {
       fs_errno = EACCES;
       return -1;
     }
+    // read permissions
+    if ((access_mode == O_RDONLY || access_mode == O_RDWR) &&
+        !(inode.mode & S_IRUSR)) {
+      fs_errno = EACCES;
+      return -1;
+    }
 
     // If the file already exists and is a regular file and the access mode
     // allows writing (i.e., is O_RDWR or O_WRONLY) it will be truncated to
@@ -434,7 +452,11 @@ vfd_t f_open(vnode_t *vn, const char *filename, int flags) {
     fd_table[fd].flags = flags;
 
     // O_APPEND starts at the end of the file, otherwise start at 0
-    fd_table[fd].offset = (flags & O_APPEND) ? inode.size : 0;
+    if (flags & O_APPEND) {
+      fd_table[fd].offset = inode.size;
+    } else {
+      fd_table[fd].offset = 0;
+    }
   } else {
     // file does not exist
     if (!(flags & O_CREAT)) {
@@ -552,8 +574,8 @@ size_t f_read(vnode_t *vn, void *data, size_t size, int num, vfd_t fd) {
   fseek(disk, fd_table[fd].inode.dblocks[0] * BLOCK_SIZE + fd_table[fd].offset,
         SEEK_SET);
   fread(data, total_size, 1, disk);
-
   fd_table[fd].offset += total_size;
+  fd_table[fd].inode.atime = (uint32_t)time(NULL);
   return total_size;
 }
 
@@ -602,6 +624,8 @@ size_t f_write(vnode_t *vn, void *data, size_t size, vfd_t fd) {
   if (fd_table[fd].offset > (int)fd_table[fd].inode.size) {
     fd_table[fd].inode.size = fd_table[fd].offset;
   }
+  fd_table[fd].inode.mtime = (uint32_t)time(NULL);
+  fd_table[fd].inode.ctime = (uint32_t)time(NULL);
 
   return size;
 }
@@ -630,8 +654,6 @@ int f_close(vnode_t *vn, vfd_t fd) {
 
   // free the slot
   fd_table[fd].used = 0;
-  fd_table[fd].vnode = NULL;
-
   return 0;
 }
 
@@ -704,7 +726,6 @@ int f_remove(vnode_t *vn, vfd_t fd) {
   }
 
   // fd is not a valid file descriptor
-
   if (fd < 0) {
     fs_errno = EBADF;
     return -1;
@@ -779,8 +800,8 @@ int f_remove(vnode_t *vn, vfd_t fd) {
   increment_superblock();
   return 0;
 }
-
-vnode_t *open_dirs[64] = {NULL};
+// open directories
+vnode_t *dir_table[64] = {NULL};
 vnode_t *dir_positions[64] = {NULL};
 int dir_states[64] = {0}; // 0=., 1=.., 2=children
 
@@ -793,10 +814,17 @@ vfd_t f_opendir(vnode_t *vn) {
     fs_errno = ENOTDIR;
     return -1;
   }
+
+  int fd = alloc_fd();
+  if (fd == -1) {
+    fs_errno = ENFILE;
+    return -1;
+  }
+
   load_tree(vn);
   for (int i = 0; i < 64; i++) {
-    if (open_dirs[i] == NULL) {
-      open_dirs[i] = vn;
+    if (dir_table[i] == NULL) {
+      dir_table[i] = vn;
       dir_states[i] = 0;
       return i;
     }
@@ -805,11 +833,23 @@ vfd_t f_opendir(vnode_t *vn) {
 }
 
 vdir_t *f_readdir(vnode_t *vn, vfd_t fd) {
-  if (fd < 0 || fd >= 64 || open_dirs[fd] == NULL) {
-    return NULL;
+  //  vnode is null
+  if (vn == NULL) {
+    fs_errno = EINVAL;
+    return (vdir_t *)-1;
+  }
+  // not a directory
+  if (vn->type != TYPE_DIR) {
+    fs_errno = ENOTDIR;
+    return (vdir_t *)-1;
+  }
+  // fd out of range or slot not open
+  if (fd < 0 || fd >= 64 || dir_table[fd] == NULL) {
+    fs_errno = EBADF;
+    return (vdir_t *)-1;
   }
   static vdir_t entry;
-  vnode_t *dir = open_dirs[fd];
+  vnode_t *dir = dir_table[fd];
 
   if (dir_states[fd] == 0) {
     entry.inode_num = dir->inode;
@@ -821,7 +861,12 @@ vdir_t *f_readdir(vnode_t *vn, vfd_t fd) {
     return &entry;
   }
   if (dir_states[fd] == 1) {
-    vnode_t *par = dir->parent ? dir->parent : dir;
+    vnode_t *par;
+    if (dir->parent) {
+      par = dir->parent;
+    } else {
+      par = dir;
+    }
     entry.inode_num = par->inode;
     strncpy(entry.filename, "..", 58);
     entry.filename[58] = '\0';
@@ -858,11 +903,11 @@ int f_closedir(vnode_t *vn, int fd) {
     fs_errno = EBADF;
     return -1;
   }
-  if (open_dirs[fd] == NULL) {
+  if (dir_table[fd] == NULL) {
     fs_errno = ENOTDIR;
     return -1;
   }
-  open_dirs[fd] = NULL;
+  dir_table[fd] = NULL;
   dir_positions[fd] = NULL;
   dir_states[fd] = 0;
   return 0;
@@ -969,7 +1014,6 @@ int f_rmdir(vnode_t *vn, const char *path) {
   }
 
   if (path == NULL) {
-
     fs_errno = ENOENT;
     return -1;
   }

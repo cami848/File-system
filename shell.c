@@ -157,37 +157,99 @@ void redirection_cmd2(struct Cmd *cmd) {
 }
 
 static vnode_t *find_path(const char *path) {
-    if (path[0] == '/') return find(fs_root, path);
-    return find(fs_cwd, path);
+  if (path[0] == '/') {
+    return find(fs_root, path);
+  }
+  return find(fs_cwd, path);
 }
 
 static vnode_t *parent_dir(const char *path) {
-    char tmp[256];
-    strncpy(tmp, path, 255);
-    tmp[255] = '\0';
-    char *slash = strrchr(tmp, '/');
-    if (slash == NULL) return fs_cwd;
-    if (slash == tmp) return fs_root;
-    *slash = '\0';
-    return find_path(tmp);
+  char tmp[256];
+  strncpy(tmp, path, 255);
+  tmp[255] = '\0';
+  char *slash = strrchr(tmp, '/');
+  if (slash == NULL) {
+    return fs_cwd;
+  }
+  // slash is first character
+  if (slash == tmp) {
+    return fs_root;
+  }
+  // removes everything after last slash
+  *slash = '\0';
+  return find_path(tmp);
 }
 
 static const char *path_name(const char *path) {
-    const char *slash = strrchr(path, '/');
-    return slash ? slash + 1 : path;
+  const char *slash = strrchr(path, '/');
+  if (slash) {
+    return slash + 1;
+  } else
+    return path;
 }
 
 static void print_mode(uint32_t mode) {
-  printf("%c", (mode & S_IFMT) == S_IFDIR ? 'd' : '-');
-  printf("%c", mode & S_IRUSR ? 'r' : '-');
-  printf("%c", mode & S_IWUSR ? 'w' : '-');
-  printf("%c", mode & S_IXUSR ? 'x' : '-');
-  printf("%c", mode & S_IRGRP ? 'r' : '-');
-  printf("%c", mode & S_IWGRP ? 'w' : '-');
-  printf("%c", mode & S_IXGRP ? 'x' : '-');
-  printf("%c", mode & S_IROTH ? 'r' : '-');
-  printf("%c", mode & S_IWOTH ? 'w' : '-');
-  printf("%c", mode & S_IXOTH ? 'x' : '-');
+  char c;
+  if ((mode & S_IFMT) == S_IFDIR) {
+    c = 'd';
+  } else {
+    c = '-';
+  }
+  printf("%c", c);
+  if (mode & S_IRUSR) {
+    c = 'r';
+  } else {
+    c = '-';
+  }
+  printf("%c", c);
+  if (mode & S_IWUSR) {
+    c = 'w';
+  } else {
+    c = '-';
+  }
+  printf("%c", c);
+  if (mode & S_IXUSR) {
+    c = 'x';
+  } else {
+    c = '-';
+  }
+  printf("%c", c);
+  if (mode & S_IRGRP) {
+    c = 'r';
+  } else {
+    c = '-';
+  }
+  printf("%c", c);
+  if (mode & S_IWGRP) {
+    c = 'w';
+  } else {
+    c = '-';
+  }
+  printf("%c", c);
+  if (mode & S_IXGRP) {
+    c = 'x';
+  } else {
+    c = '-';
+  }
+  printf("%c", c);
+  if (mode & S_IROTH) {
+    c = 'r';
+  } else {
+    c = '-';
+  }
+  printf("%c", c);
+  if (mode & S_IWOTH) {
+    c = 'w';
+  } else {
+    c = '-';
+  }
+  printf("%c", c);
+  if (mode & S_IXOTH) {
+    c = 'x';
+  } else {
+    c = '-';
+  }
+  printf("%c", c);
 }
 
 int main(int argc, char *argv[]) {
@@ -273,7 +335,8 @@ int main(int argc, char *argv[]) {
             }
             vstat_t stats;
             f_stat(src, 0, &stats);
-            int rfd = f_open(fs_cwd, cmd.cmd1_argv[i], O_RDONLY);
+            int rfd = f_open(parent_dir(cmd.cmd1_argv[i]),
+                             path_name(cmd.cmd1_argv[i]), O_RDONLY);
             char *buffer = (char *)malloc(stats.st_size + 1);
             buffer[stats.st_size] = '\0';
             f_read(src, buffer, stats.st_size, 1, rfd);
@@ -298,9 +361,13 @@ int main(int argc, char *argv[]) {
           vdir_t *entry = f_readdir(fs_cwd, lfd);
           while (entry && entry->valid == 1) {
             if (strcmp(entry->filename, ".") != 0 &&
-                strcmp(entry->filename, "..") != 0)
-              printf("%s%s ", entry->filename,
-                     entry->type == TYPE_DIR ? "/" : "");
+                strcmp(entry->filename, "..") != 0) {
+              if (entry->type == TYPE_DIR) {
+                printf("%s/ ", entry->filename);
+              } else {
+                printf("%s ", entry->filename);
+              }
+            }
             entry = f_readdir(fs_cwd, lfd);
           }
           printf("\n");
@@ -317,22 +384,31 @@ int main(int argc, char *argv[]) {
         ssize_t n;
         vfd_t vfd;
         vnode_t *node;
+        // handles >> (appending)
+        // file exists
         if (cmd.append) {
           vnode_t *existing = find_path(cmd.cmd1_fds[1]);
           if (existing != NULL) {
-            vfd = f_open(parent_dir(cmd.cmd1_fds[1]), path_name(cmd.cmd1_fds[1]), O_WRONLY | O_APPEND);
+            vfd = f_open(parent_dir(cmd.cmd1_fds[1]),
+                         path_name(cmd.cmd1_fds[1]), O_WRONLY | O_APPEND);
             node = existing;
           } else {
-            vfd = f_open(parent_dir(cmd.cmd1_fds[1]), path_name(cmd.cmd1_fds[1]), O_CREAT | O_WRONLY);
+            // file does not exist
+            vfd = f_open(parent_dir(cmd.cmd1_fds[1]),
+                         path_name(cmd.cmd1_fds[1]), O_CREAT | O_WRONLY);
             node = find_path(cmd.cmd1_fds[1]);
           }
         } else {
+          // handles > (overwriting)
           vnode_t *existing = find_path(cmd.cmd1_fds[1]);
           if (existing != NULL) {
-            vfd = f_open(parent_dir(cmd.cmd1_fds[1]), path_name(cmd.cmd1_fds[1]), O_WRONLY | O_TRUNC);
+            vfd = f_open(parent_dir(cmd.cmd1_fds[1]),
+                         path_name(cmd.cmd1_fds[1]), O_WRONLY | O_TRUNC);
             node = existing;
           } else {
-            vfd = f_open(parent_dir(cmd.cmd1_fds[1]), path_name(cmd.cmd1_fds[1]), O_CREAT | O_WRONLY);
+            // file does not exist
+            vfd = f_open(parent_dir(cmd.cmd1_fds[1]),
+                         path_name(cmd.cmd1_fds[1]), O_CREAT | O_WRONLY);
             node = find_path(cmd.cmd1_fds[1]);
           }
         }
@@ -367,6 +443,7 @@ int main(int argc, char *argv[]) {
       vdir_t *entry = f_readdir(ls_dir, fd);
       if (ls_flag == NULL) {
         while (entry && entry->valid == 1) {
+          // skips the . and .. entries
           if ((strcmp(entry->filename, ".") == 0) ||
               (strcmp(entry->filename, "..") == 0)) {
             entry = f_readdir(ls_dir, fd);
@@ -396,15 +473,31 @@ int main(int argc, char *argv[]) {
           char timebuf[32];
           strftime(timebuf, sizeof(timebuf), "%b %d %H:%M", localtime(&t));
           struct passwd *pw = getpwuid(inode.uid);
-          struct group  *gr = getgrgid(inode.gid);
+          struct group *gr = getgrgid(inode.gid);
           char uid_buf[16], gid_buf[16];
           snprintf(uid_buf, sizeof(uid_buf), "%u", inode.uid);
           snprintf(gid_buf, sizeof(gid_buf), "%u", inode.gid);
-          const char *uname = pw ? pw->pw_name : uid_buf;
-          const char *gname = gr ? gr->gr_name : gid_buf;
+          const char *uname;
+          if (pw) {
+            uname = pw->pw_name;
+          } else {
+            uname = uid_buf;
+          }
+          const char *gname;
+          if (gr) {
+            gname = gr->gr_name;
+          } else {
+            gname = gid_buf;
+          }
           print_mode(inode.mode);
-          printf(" %s %s %5u %s %s%s\n", uname, gname, inode.size,
-                 timebuf, entry->filename, entry->type == TYPE_DIR ? "/" : "");
+          const char *suffix;
+          if (entry->type == TYPE_DIR) {
+            suffix = "/";
+          } else {
+            suffix = "";
+          }
+          printf(" %s %s %5u %s %s%s\n", uname, gname, inode.size, timebuf,
+                 entry->filename, suffix);
           entry = f_readdir(ls_dir, fd);
         }
       } else if (strcmp(ls_flag, "-a") == 0) {
@@ -431,7 +524,8 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "touch: missing filename\n");
       } else {
         vnode_t *parent = parent_dir(cmd.cmd1_argv[1]);
-        vfd_t fd = f_open(parent, path_name(cmd.cmd1_argv[1]), O_CREAT | O_WRONLY);
+        vfd_t fd =
+            f_open(parent, path_name(cmd.cmd1_argv[1]), O_CREAT | O_WRONLY);
         if (fd < 0) {
           if (fs_errno == ENAMETOOLONG)
             fprintf(stderr, "touch: file name too long\n");
@@ -462,7 +556,13 @@ int main(int argc, char *argv[]) {
         goto free;
       }
       printf("---- Stats ----\n");
-      printf("type: %s\n", stats.st_type == TYPE_DIR ? "directory" : "file");
+      const char *type_str;
+      if (stats.st_type == TYPE_DIR) {
+        type_str = "directory";
+      } else {
+        type_str = "file";
+      }
+      printf("type: %s\n", type_str);
       printf("size: %d\n", stats.st_size);
       printf("inode: %d\n", stats.st_inode);
       printf("number of blocks: %d\n", stats.st_blocks);
@@ -493,7 +593,8 @@ int main(int argc, char *argv[]) {
         uint8_t buf[BLOCK_SIZE];
         int count = BLOCK_SIZE / sizeof(dir_entry_t);
         for (int b = 0; b < N_DBLOCKS; b++) {
-          if (parent_inode.dblocks[b] == 0) break;
+          if (parent_inode.dblocks[b] == 0)
+            break;
           memset(buf, 0, BLOCK_SIZE);
           fseek(disk, parent_inode.dblocks[b] * BLOCK_SIZE, SEEK_SET);
           fread(buf, BLOCK_SIZE, 1, disk);
@@ -525,7 +626,9 @@ int main(int argc, char *argv[]) {
         goto free;
       } else {
         if (strcmp(cmd.cmd1_argv[1], "..") == 0) {
-          fs_cwd = fs_cwd->parent;
+          if (fs_cwd->parent != NULL) {
+            fs_cwd = fs_cwd->parent;
+          }
           goto free;
         } else if (strcmp(cmd.cmd1_argv[1], ".") == 0) {
           goto free;
@@ -551,8 +654,8 @@ int main(int argc, char *argv[]) {
         goto free;
       } else {
 
-
-        if (f_mkdir(parent_dir(cmd.cmd1_argv[1]), path_name(cmd.cmd1_argv[1])) < 0) {
+        if (f_mkdir(parent_dir(cmd.cmd1_argv[1]), path_name(cmd.cmd1_argv[1])) <
+            0) {
           if (fs_errno == ENAMETOOLONG)
             fprintf(stderr, "mkdir: directory name too long\n");
           else
@@ -581,7 +684,8 @@ int main(int argc, char *argv[]) {
         f_stat(node, 0, &stats);
         int size = stats.st_size;
 
-        int fd = f_open(parent_dir(cmd.cmd1_argv[i]), path_name(cmd.cmd1_argv[i]), O_RDONLY);
+        int fd = f_open(parent_dir(cmd.cmd1_argv[i]),
+                        path_name(cmd.cmd1_argv[i]), O_RDONLY);
         if (fd < 0) {
           fprintf(stderr, "cat: cannot open file.\n");
           continue;
@@ -630,7 +734,8 @@ int main(int argc, char *argv[]) {
         goto free;
       } else {
 
-        if (f_rmdir(parent_dir(cmd.cmd1_argv[1]), path_name(cmd.cmd1_argv[1])) < 0) {
+        if (f_rmdir(parent_dir(cmd.cmd1_argv[1]), path_name(cmd.cmd1_argv[1])) <
+            0) {
           fprintf(stderr, "rmdir: Could not remove %s\n", cmd.cmd1_argv[1]);
         }
       }

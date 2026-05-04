@@ -30,14 +30,25 @@ chmod - changes the permissions mode of a file. Support absolute mode and symbol
 
 Allow users to pass paths
 
+
+Current Bugs/Limitations:
+
+File Descriptor Leak - Passing in 0 in f_remove, but alloc_fd recognizes it as a fd return. I decided to start the fd slots from index 1 as a temporary fix.
+
+Errors: vnode contains invalid node information - didn't handle case
+
+Didn't handle ENXIO for f_seek - did not implement SEEK_DATA
+
 Did Not Implement:
 
-f_mount: mount a specified file system into your directory tree at a specified location.
+    f_mount: mount a specified file system into your directory tree at a specified location.
 
-f_umount: unmount a specified file system
+    f_umount: unmount a specified file system
 
-Bugs:
-File Descriptor Leak - Passing in 0 in f_remove, but alloc_fd recognizes it as a fd return
+    File can be more then one block size (although f_remove and f_rmdir does handle it)
+
+Previous Bugs/Limitations:
+
 f_write getting stale data - fixed with fflush
 
 
