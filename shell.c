@@ -366,8 +366,11 @@ int main(int argc, char *argv[]) {
         }
         if (strcmp(cmd.cmd1_argv[0], "ls") == 0) {
           vnode_t *ls_dir = fs_cwd;
+          const char *ls_flag = NULL;
           for (int i = 1; cmd.cmd1_argv[i] != NULL; i++) {
-            if (cmd.cmd1_argv[i][0] != '-') {
+            if (cmd.cmd1_argv[i][0] == '-') {
+              ls_flag = cmd.cmd1_argv[i];
+            } else {
               ls_dir = find_path(cmd.cmd1_argv[i]);
               if (ls_dir == NULL) {
                 fprintf(stderr, "ls: %s not found\n", cmd.cmd1_argv[i]);
@@ -378,18 +381,56 @@ int main(int argc, char *argv[]) {
           }
           vfd_t lfd = f_opendir(ls_dir);
           vdir_t *entry = f_readdir(ls_dir, lfd);
-          while (entry && entry->valid == 1) {
-            if (strcmp(entry->filename, ".") != 0 &&
-                strcmp(entry->filename, "..") != 0) {
+          if (ls_flag == NULL) {
+            while (entry && entry->valid == 1) {
+              if (strcmp(entry->filename, ".") != 0 &&
+                  strcmp(entry->filename, "..") != 0) {
+                if (entry->type == TYPE_DIR) {
+                  printf("%s/ ", entry->filename);
+                } else {
+                  printf("%s ", entry->filename);
+                }
+              }
+              entry = f_readdir(ls_dir, lfd);
+            }
+            printf("\n");
+          } else if (strcmp(ls_flag, "-l") == 0) {
+            while (entry && entry->valid == 1) {
+              if (strcmp(entry->filename, ".") == 0 ||
+                  strcmp(entry->filename, "..") == 0) {
+                entry = f_readdir(ls_dir, lfd);
+                continue;
+              }
+              inode_t inode;
+              read_inode(entry->inode_num, &inode);
+              time_t t = inode.mtime;
+              char timebuf[32];
+              strftime(timebuf, sizeof(timebuf), "%b %d %H:%M", localtime(&t));
+              struct passwd *pw = getpwuid(inode.uid);
+              struct group *gr = getgrgid(inode.gid);
+              char uid_buf[16], gid_buf[16];
+              snprintf(uid_buf, sizeof(uid_buf), "%u", inode.uid);
+              snprintf(gid_buf, sizeof(gid_buf), "%u", inode.gid);
+              const char *uname = pw ? pw->pw_name : uid_buf;
+              const char *gname = gr ? gr->gr_name : gid_buf;
+              print_mode(inode.mode);
+              const char *suffix = (entry->type == TYPE_DIR) ? "/" : "";
+              printf(" %s %s %5u %s %s%s\n", uname, gname, inode.size,
+                     timebuf, entry->filename, suffix);
+              entry = f_readdir(ls_dir, lfd);
+            }
+            printf("\n");
+          } else if (strcmp(ls_flag, "-a") == 0) {
+            while (entry && entry->valid == 1) {
               if (entry->type == TYPE_DIR) {
                 printf("%s/ ", entry->filename);
               } else {
                 printf("%s ", entry->filename);
               }
+              entry = f_readdir(ls_dir, lfd);
             }
-            entry = f_readdir(ls_dir, lfd);
+            printf("\n");
           }
-          printf("\n");
           fflush(stdout);
           f_closedir(ls_dir, lfd);
           _exit(0);
@@ -754,7 +795,7 @@ int main(int argc, char *argv[]) {
                   cmd.cmd1_argv[1]);
           goto free;
         }
-        if (f_remove(node, 0) < 0) {
+        if (f_remove(node, -1) < 0) {
           fprintf(stderr, "rm: Could not remove %s\n", cmd.cmd1_argv[1]);
         }
       }

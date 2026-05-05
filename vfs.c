@@ -235,7 +235,7 @@ void cleanup_fs() {
 
 // find a free fd slot
 int alloc_fd() {
-  for (int i = 1; i < MAX_OPEN_FILES; i++) {
+  for (int i = 0; i < MAX_OPEN_FILES; i++) {
     if (!fd_table[i].used) {
       return i;
     }
@@ -559,7 +559,7 @@ size_t f_read(vnode_t *vn, void *data, size_t size, int num, vfd_t fd) {
 
   if (data == NULL) {
     fs_errno = EINVAL;
-    return 0;
+    return -1;
   }
 
   if (fd < 0 || fd >= MAX_OPEN_FILES) {
@@ -753,11 +753,11 @@ int f_remove(vnode_t *vn, vfd_t fd) {
   }
 
   // fd is not a valid file descriptor
-  if (fd < 0) {
+  if (fd < -1) {
     fs_errno = EBADF;
     return -1;
   }
-  if (fd > 0 && (fd >= MAX_OPEN_FILES || !fd_table[fd].used)) {
+  if (fd >= 0 && (fd >= MAX_OPEN_FILES || !fd_table[fd].used)) {
     fs_errno = EBADF;
     return -1;
   }
@@ -768,7 +768,7 @@ int f_remove(vnode_t *vn, vfd_t fd) {
     return -1;
   }
 
-  if (fd > 0 && fd_table[fd].used) {
+  if (fd >= 0 && fd_table[fd].used) {
     f_close(vn, fd);
   }
   inode_t inode;
@@ -842,12 +842,6 @@ vfd_t f_opendir(vnode_t *vn) {
     return -1;
   }
 
-  int fd = alloc_fd();
-  if (fd == -1) {
-    fs_errno = ENFILE;
-    return -1;
-  }
-
   load_tree(vn);
   for (int i = 0; i < 64; i++) {
     if (dir_table[i] == NULL) {
@@ -856,6 +850,7 @@ vfd_t f_opendir(vnode_t *vn) {
       return i;
     }
   }
+  fs_errno = ENFILE;
   return -1;
 }
 
@@ -1059,7 +1054,7 @@ int f_rmdir(vnode_t *vn, const char *path) {
   while (cur != NULL) {
     vnode_t *next = cur->next;
     if (cur->type == TYPE_FILE) {
-      f_remove(cur, 0);
+      f_remove(cur, -1);
     } else if (cur->type == TYPE_DIR) {
       f_rmdir(directory, cur->name);
     }
