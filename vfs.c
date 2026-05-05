@@ -155,7 +155,6 @@ int load_tree(vnode_t *parent) {
   if (parent->children != NULL) {
     return 0;
   }
-
   // Read parent's inode
   inode_t inode;
   memset(&inode, 0, sizeof(inode_t));
@@ -870,17 +869,17 @@ vdir_t *f_readdir(vnode_t *vn, vfd_t fd) {
     fs_errno = EBADF;
     return (vdir_t *)-1;
   }
-  static vdir_t entry;
   vnode_t *dir = dir_table[fd];
 
   if (dir_states[fd] == 0) {
-    entry.inode_num = dir->inode;
-    strncpy(entry.filename, ".", 58);
-    entry.filename[58] = '\0';
-    entry.type = TYPE_DIR;
-    entry.valid = 1;
+    vdir_t *entry = (vdir_t *)malloc(sizeof(vdir_t));
+    entry->inode_num = dir->inode;
+    strncpy(entry->filename, ".", 58);
+    entry->filename[58] = '\0';
+    entry->type = TYPE_DIR;
+    entry->valid = 1;
     dir_states[fd] = 1;
-    return &entry;
+    return entry;
   }
   if (dir_states[fd] == 1) {
     vnode_t *par;
@@ -889,27 +888,29 @@ vdir_t *f_readdir(vnode_t *vn, vfd_t fd) {
     } else {
       par = dir;
     }
-    entry.inode_num = par->inode;
-    strncpy(entry.filename, "..", 58);
-    entry.filename[58] = '\0';
-    entry.type = TYPE_DIR;
-    entry.valid = 1;
+    vdir_t *entry = (vdir_t *)malloc(sizeof(vdir_t));
+    entry->inode_num = par->inode;
+    strncpy(entry->filename, "..", 58);
+    entry->filename[58] = '\0';
+    entry->type = TYPE_DIR;
+    entry->valid = 1;
     dir_states[fd] = 2;
     dir_positions[fd] = dir->children;
-    return &entry;
+    return entry;
   }
 
   vnode_t *current = dir_positions[fd];
   if (current == NULL) {
     return NULL;
   }
-  entry.inode_num = current->inode;
-  strncpy(entry.filename, current->name, 58);
-  entry.filename[58] = '\0';
-  entry.type = current->type;
-  entry.valid = 1;
+  vdir_t *entry = (vdir_t *)malloc(sizeof(vdir_t));
+  entry->inode_num = current->inode;
+  strncpy(entry->filename, current->name, 58);
+  entry->filename[58] = '\0';
+  entry->type = current->type;
+  entry->valid = 1;
   dir_positions[fd] = current->next;
-  return &entry;
+  return entry;
 }
 
 int f_closedir(vnode_t *vn, int fd) {

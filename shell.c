@@ -391,14 +391,18 @@ int main(int argc, char *argv[]) {
                   printf("%s ", entry->filename);
                 }
               }
+              vdir_t *prev = entry;
               entry = f_readdir(ls_dir, lfd);
+              free(prev);
             }
             printf("\n");
           } else if (strcmp(ls_flag, "-l") == 0) {
             while (entry && entry->valid == 1) {
               if (strcmp(entry->filename, ".") == 0 ||
                   strcmp(entry->filename, "..") == 0) {
+                vdir_t *prev = entry;
                 entry = f_readdir(ls_dir, lfd);
+                free(prev);
                 continue;
               }
               inode_t inode;
@@ -417,7 +421,9 @@ int main(int argc, char *argv[]) {
               const char *suffix = (entry->type == TYPE_DIR) ? "/" : "";
               printf(" %s %s %5u %s %s%s\n", uname, gname, inode.size,
                      timebuf, entry->filename, suffix);
+              vdir_t *prev = entry;
               entry = f_readdir(ls_dir, lfd);
+              free(prev);
             }
             printf("\n");
           } else if (strcmp(ls_flag, "-a") == 0) {
@@ -427,7 +433,9 @@ int main(int argc, char *argv[]) {
               } else {
                 printf("%s ", entry->filename);
               }
+              vdir_t *prev = entry;
               entry = f_readdir(ls_dir, lfd);
+              free(prev);
             }
             printf("\n");
           }
@@ -507,7 +515,9 @@ int main(int argc, char *argv[]) {
           // skips the . and .. entries
           if ((strcmp(entry->filename, ".") == 0) ||
               (strcmp(entry->filename, "..") == 0)) {
+            vdir_t *prev = entry;
             entry = f_readdir(ls_dir, fd);
+            free(prev);
             continue;
           }
           if (entry->type == TYPE_DIR) {
@@ -515,7 +525,9 @@ int main(int argc, char *argv[]) {
           } else {
             printf("%s ", entry->filename);
           }
+          vdir_t *prev = entry;
           entry = f_readdir(ls_dir, fd);
+          free(prev);
         }
         printf("\n");
         f_closedir(ls_dir, fd);
@@ -525,7 +537,9 @@ int main(int argc, char *argv[]) {
         while (entry && entry->valid == 1) {
           if ((strcmp(entry->filename, ".") == 0) ||
               (strcmp(entry->filename, "..") == 0)) {
+            vdir_t *prev = entry;
             entry = f_readdir(ls_dir, fd);
+            free(prev);
             continue;
           }
           inode_t inode;
@@ -559,7 +573,9 @@ int main(int argc, char *argv[]) {
           }
           printf(" %s %s %5u %s %s%s\n", uname, gname, inode.size, timebuf,
                  entry->filename, suffix);
+          vdir_t *prev = entry;
           entry = f_readdir(ls_dir, fd);
+          free(prev);
         }
       } else if (strcmp(ls_flag, "-a") == 0) {
         while (entry && entry->valid == 1) {
@@ -568,7 +584,9 @@ int main(int argc, char *argv[]) {
           } else {
             printf("%s ", entry->filename);
           }
+          vdir_t *prev = entry;
           entry = f_readdir(ls_dir, fd);
+          free(prev);
         }
         printf("\n");
         f_closedir(ls_dir, fd);

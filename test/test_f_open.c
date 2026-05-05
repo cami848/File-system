@@ -39,8 +39,10 @@ static int creates_file(vnode_t *vn, const char *filename, int flags) {
   while ((entry = f_readdir(vn, dfd)) != NULL && entry->valid) {
     if (strcmp(entry->filename, filename) == 0) {
       found = 1;
+      free(entry);
       break;
     }
+    free(entry);
   }
   f_closedir(vn, dfd);
   return found;

@@ -30,8 +30,10 @@ static int dir_contains(vnode_t *vn, const char *filename) {
   while ((entry = f_readdir(vn, fd)) != NULL && entry->valid) {
     if (strcmp(entry->filename, filename) == 0) {
       found = 1;
+      free(entry);
       break;
     }
+    free(entry);
   }
   f_closedir(vn, fd);
   return found;
@@ -60,7 +62,7 @@ int main() {
   assert(fd >= 0);
   vdir_t *entry;
   while ((entry = f_readdir(fs_root, fd)) != NULL && entry->valid)
-    ;
+    free(entry);
   assert(entry == NULL || !entry->valid);
   printf("PASS: f_readdir returns NULL after all entries exhausted\n");
   f_closedir(fs_root, fd);
