@@ -500,6 +500,7 @@ vfd_t f_open(vnode_t *vn, const char *filename, int flags) {
 
     int new_block_num = alloc_block();
     if (new_block_num < 0) {
+      free_inode(new_inode_num);
       fs_errno = ENOSPC;
       return -1;
     }
@@ -971,6 +972,7 @@ int f_mkdir(vnode_t *vn, const char *path) {
   }
   int new_block_num = alloc_block();
   if (new_block_num < 0) {
+    free_inode(new_inode_num);
     fs_errno = ENOSPC;
     return -1;
   }

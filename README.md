@@ -39,8 +39,6 @@ Didn't handle ENXIO for f_seek - did not implement SEEK_DATA
 
 mv doesn't move files, just renames (may be fine)
 
-f_open - leak (saw once)
-
 chmod errors
 
 
@@ -65,6 +63,10 @@ redirection has bugs - commands falling to execp - cannot alloc inode when creat
 redirection ls doesn't check for flags - handled this
 
 File Descriptor Leak - Passing in 0 in f_remove, but alloc_fd recognizes it as a fd return. I decided to use -1 in f_remove instead of 0
+
+f_open - leak (saw once) - freed the allocated inode if allocating a data block fails
+
+vnode permissions weren't updating after using chmod - updated inode mode
 
 
 

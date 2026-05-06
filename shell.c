@@ -418,7 +418,12 @@ int main(int argc, char *argv[]) {
               const char *uname = pw ? pw->pw_name : uid_buf;
               const char *gname = gr ? gr->gr_name : gid_buf;
               print_mode(inode.mode);
-              const char *suffix = (entry->type == TYPE_DIR) ? "/" : "";
+              const char *suffix;
+              if (entry->type == TYPE_DIR) {
+                suffix = "/";
+              } else {
+                suffix = "";
+              }
               printf(" %s %s %5u %s %s%s\n", uname, gname, inode.size,
                      timebuf, entry->filename, suffix);
               vdir_t *prev = entry;
@@ -906,6 +911,7 @@ int main(int argc, char *argv[]) {
           inode.mode &= ~mask;
           inode.mode |= final_mask;
         }
+        vnode->permissions = inode.mode;
         write_inode(vnode->inode, &inode);
         goto free;
       }
@@ -921,6 +927,7 @@ int main(int argc, char *argv[]) {
         uint32_t old_mode = inode.mode;
         uint32_t new_mode = strtol(cmd.cmd1_argv[1], NULL, 8);
         inode.mode = (old_mode & S_IFMT) | new_mode;
+        vnode->permissions = inode.mode;
         write_inode(vnode->inode, &inode);
         goto free;
       }
