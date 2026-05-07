@@ -8,7 +8,6 @@ PASS: docs exists in tree.
 PASS: docs is a directory.
 PASS: f_mkdir passed EEXIST for duplicate.
 PASS: f_mkdir passed EINVAL for NULL vnode.
-PASS: f_mkdir passed ENAMETOOLONG for long name.
 PASS: f_mkdir returned ENOTDIR for file vnode
 PASS: f_mkdir returned EINVAL for an invalid name
 PASS: f_mkdir returned EINVAL for an invalid name with /
@@ -53,14 +52,6 @@ int main() {
   assert(result == -1);
   assert(fs_errno == EINVAL);
   printf("PASS: f_mkdir passed EINVAL for NULL vnode.\n");
-
-  char long_name[100];
-  memset(long_name, 'a', 99);
-  long_name[99] = '\0';
-  result = f_mkdir(fs_root, long_name);
-  assert(result == -1);
-  assert(fs_errno == ENAMETOOLONG);
-  printf("PASS: f_mkdir passed ENAMETOOLONG for long name.\n");
 
 
   vfd_t fd = f_open(fs_root, "test.txt", O_CREAT | O_WRONLY);

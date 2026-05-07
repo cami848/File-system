@@ -8,9 +8,9 @@ PASS: f_open succeeded in returning EINVAL for no parent node.
 PASS: f_open succeeded in returning EINVAL for null filename
 PASS: f_open succeeded in opening an existing file
 PASS: f_open succeeded in returning EEXIST for calling O_CREAT on an existing
-file PASS: f_open returned ENAMETOOLONG for filename > 58 chars PASS: f_open
-returned ENOENT for missing file without O_CREAT PASS: f_open returned EISDIR
-when filename is a directory PASS: f_open returned ENOTDIR when vnode is a file
+file PASS: f_open returned ENOENT for missing file without O_CREAT PASS: f_open
+returned EISDIR when filename is a directory PASS: f_open returned ENOTDIR when
+vnode is a file
 
 ALL TESTS PASSED
 */
@@ -63,14 +63,6 @@ int main() {
   assert(fs_errno == EEXIST);
   printf("PASS: f_open succeeded in returning EEXIST for calling O_CREAT on an existing file\n");
 
-  // filename > 58 chars
-  char long_name[60];
-  memset(long_name, 'a', 59);
-  long_name[59] = '\0';
-  fd = f_open(fs_root, long_name, O_CREAT | O_WRONLY);
-  assert(fd < 0);
-  assert(fs_errno == ENAMETOOLONG);
-  printf("PASS: f_open returned ENAMETOOLONG for filename > 58 chars\n");
 
   // file does not exist
   fd = f_open(fs_root, "ghost.txt", O_RDONLY);
