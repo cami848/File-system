@@ -2,6 +2,7 @@
  Filename: test_init_fs.c
  Test init_fs
  Expected:
+Formatting TEST_DISK - 1MB (2048 blocks)
 PASS: fs_root is not null
 PASS: fs_root is a directory
 PASS: fs_root name is /
@@ -38,7 +39,6 @@ int main() {
   printf("PASS: fs_root parent is itself\n");
 
   cleanup_fs();
-  system("rm -f " TEST_DISK);
   printf("\nALL TESTS PASSED\n");
   return 0;
 }

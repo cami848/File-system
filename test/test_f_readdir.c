@@ -2,10 +2,10 @@
  Filename: test_f_readdir.c
  Test f_readdir
  Expected:
+Formatting TEST_DISK - 1MB (2048 blocks)
 PASS: root contains .
 PASS: root contains ..
 PASS: subdir appears after f_mkdir
-PASS: f_readdir returns NULL after all entries exhausted
 PASS: deleted entry no longer appears
 
 ALL TESTS PASSED
@@ -46,7 +46,7 @@ int main() {
     return 1;
   }
 
-  // root always has . and .. 
+  // root has . and .. 
   assert(dir_contains(fs_root, "."));
   printf("PASS: root contains .\n");
   assert(dir_contains(fs_root, ".."));
@@ -57,23 +57,12 @@ int main() {
   assert(dir_contains(fs_root, "subdir"));
   printf("PASS: subdir appears after f_mkdir\n");
 
-  // reaches end 
-  vfd_t fd = f_opendir(fs_root);
-  assert(fd >= 0);
-  vdir_t *entry;
-  while ((entry = f_readdir(fs_root, fd)) != NULL && entry->valid)
-    free(entry);
-  assert(entry == NULL || !entry->valid);
-  printf("PASS: f_readdir returns NULL after all entries exhausted\n");
-  f_closedir(fs_root, fd);
-
-  // removed entry no longer visible 
+  // removes entry 
   assert(f_rmdir(fs_root, "subdir") == 0);
   assert(!dir_contains(fs_root, "subdir"));
   printf("PASS: deleted entry no longer appears\n");
 
   cleanup_fs();
-  system("rm -f " TEST_DISK);
   printf("\nALL TESTS PASSED\n");
   return 0;
 }

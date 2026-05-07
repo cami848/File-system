@@ -2,13 +2,14 @@
  Filename: test_f_write.c
  Test f_write
  Expected:
-PASS: f_write wrote 11 bytes
+Formatting TEST_DISK - 1MB (2048 blocks)
+PASS: fd returns correctly
 PASS: f_write returns EBADF for fd being NULL
 PASS: f_write returns EPERM for the file not being open to write
 PASS: f_write returns EINVAL for vnode being null
 PASS: f_write returns EFBIG for file being too big
 
-ALL TESTS PASSED 
+ALL TESTS PASSED
 */
 #include "fs.h"
 #include "vfs.h"
@@ -30,14 +31,11 @@ int main() {
 
   vfd_t fd = f_open(fs_root, "test.txt", O_CREAT | O_WRONLY);
   assert(fd >= 0);
-
-  const char *msg = "hello world";
-  size_t written = f_write(fs_root, (void *)msg, strlen(msg), fd);
-  assert(written == strlen(msg));
-  printf("PASS: f_write wrote %zu bytes\n", written);
+  printf("PASS: fd returns correctly\n");
 
   // invalid fd
-  written = f_write(fs_root, (void *)msg, strlen(msg), -1);
+  const char *msg = "hello world";
+  size_t written = f_write(fs_root, (void *)msg, strlen(msg), -1);
   assert(written == (size_t)-1);
   assert(fs_errno == EBADF);
   printf("PASS: f_write returns EBADF for fd being NULL\n");

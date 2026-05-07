@@ -2,11 +2,13 @@
 Filename: test_f_closedir.c
 Test f_closedir
 Expected:
+Formatting TEST_DISK - 1MB (2048 blocks)
 PASS: f_closedir returns 0 on valid fd
 PASS: f_closedir returns EBADF for invalid fd
 PASS: f_closedir returns EINVAL for NULL
 PASS: f_closedir returns ENOTDIR for vnode not being a directory
-ALL TESTS PASSED 
+
+ALL TESTS PASSED
 */
 #include "fs.h"
 #include "vfs.h"
@@ -51,7 +53,6 @@ int main() {
   printf("PASS: f_closedir returns ENOTDIR for vnode not being a directory\n");
 
   cleanup_fs();
-  system("rm -f " TEST_DISK);
   printf("\nALL TESTS PASSED\n");
   return 0;
 }

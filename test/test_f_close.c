@@ -2,9 +2,11 @@
 Filename: test_f_close.c
 Test f_close
 Expected:
+Formatting TEST_DISK - 1MB (2048 blocks)
 PASS: f_close succeeded
 PASS: f_close returned EBADF for invalid fd
 PASS: f_close returned EINVAL for vnode is null
+
 ALL TESTS PASSED
 */
 #include "fs.h"

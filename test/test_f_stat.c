@@ -2,14 +2,16 @@
  Filename: test_f_stat.c
  Test f_stat
  Expected:
+Formatting DISK - 1MB (2048 blocks)
 PASS: find found stattest.txt
 PASS: f_stat succeeded
 PASS: type is file
 PASS: size is 11
-PASS: inode matches
+PASS: inode is the same
 PASS: blocks is 1
 PASS: f_stat returned EINVAL for NULL vnode
 PASS: f_stat returned EINVAL for NULL stats
+
 ALL TESTS PASSED
 */
 #include "fs.h"
@@ -21,9 +23,14 @@ ALL TESTS PASSED
 #include <stdlib.h>
 #include <string.h>
 
+#define TEST_DISK "TEST_DISK"
+
 int main() {
-  system("./format -f DISK ");
-  init_fs("DISK");
+  system("./format -f " TEST_DISK " ");
+  if (init_fs(TEST_DISK) < 0) {
+    printf("Could not load disk\n");
+    return 1;
+  }
 
   // create a file
   vfd_t fd = f_open(fs_root, "stattest.txt", O_CREAT | O_WRONLY);
@@ -49,7 +56,7 @@ int main() {
   printf("PASS: size is %d\n", stats.st_size);
 
   assert(stats.st_inode == node->inode);
-  printf("PASS: inode matches\n");
+  printf("PASS: inode is the same\n");
 
   assert(stats.st_blocks == 1);
   printf("PASS: blocks is 1\n");

@@ -2,6 +2,7 @@
  Filename: test_mkdir.c
  Test mk_dir
  Expected:
+Formatting TEST_DISK - 1MB (2048 blocks)
 PASS: f_mkdir created docs
 PASS: docs exists in tree.
 PASS: docs is a directory.
@@ -85,7 +86,6 @@ int main() {
   printf("PASS: f_mkdir returned EINVAL for an invalid name with / \n");
 
   cleanup_fs();
-  system("rm -f " TEST_DISK);
   printf("\nALL TESTS PASSED\n");
   return 0;
 }

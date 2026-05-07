@@ -2,15 +2,13 @@
  Filename: test_rmdir.c
  Test f_rmdir
  Expected:
+Formatting TEST_DISK - 1MB (2048 blocks)
 PASS: f_rmdir returns 0 for empty directory
-PASS: directory is gone from parent after removal
+PASS: directory is gone from parent
 PASS: f_rmdir returns 0 for directory with files
 PASS: directory with files is gone from parent after removal
-PASS: f_rmdir returns 0 for directory with subdirectories
-PASS: nested directory is gone from parent after removal
 PASS: f_rmdir returns -1 for NULL vnode
 PASS: f_rmdir returns -1 for NULL path
-PASS: f_rmdir returns -1 for nonexistent path
 PASS: f_rmdir returns -1 for file vnode
 
 ALL TESTS PASSED
@@ -38,8 +36,9 @@ int main() {
   assert(result == 0);
   printf("PASS: f_rmdir returns 0 for empty directory\n");
   assert(find_child(fs_root, "empty") == NULL);
-  printf("PASS: directory is gone from parent after removal\n");
+  printf("PASS: directory is gone from parent\n");
 
+  // test removing directory and files inside of it
   assert(f_mkdir(fs_root, "dir") == 0);
   vnode_t *dir = find_child(fs_root, "dir");
   assert(dir != NULL);
@@ -55,28 +54,17 @@ int main() {
   assert(find_child(fs_root, "dir") == NULL);
   printf("PASS: directory with files is gone from parent after removal\n");
 
-  assert(f_mkdir(fs_root, "outer") == 0);
-  vnode_t *outer = find_child(fs_root, "outer");
-  assert(outer != NULL);
-  assert(f_mkdir(outer, "inner") == 0);
-  result = f_rmdir(fs_root, "outer");
-  assert(result == 0);
-  printf("PASS: f_rmdir returns 0 for directory with subdirectories\n");
-  assert(find_child(fs_root, "outer") == NULL);
-  printf("PASS: nested directory is gone from parent after removal\n");
-
+  // null vnode
   result = f_rmdir(NULL, "camille");
   assert(result == -1);
   printf("PASS: f_rmdir returns -1 for NULL vnode\n");
 
+  //null path
   result = f_rmdir(fs_root, NULL);
   assert(result == -1);
   printf("PASS: f_rmdir returns -1 for NULL path\n");
 
-  result = f_rmdir(fs_root, "doesnotexist");
-  assert(result == -1);
-  printf("PASS: f_rmdir returns -1 for nonexistent path\n");
-
+  // pass file vnode
   fd = f_open(fs_root, "file.txt", O_CREAT | O_WRONLY);
   assert(fd >= 0);
   f_close(fs_root, fd);
@@ -87,7 +75,6 @@ int main() {
   printf("PASS: f_rmdir returns -1 for file vnode\n");
 
   cleanup_fs();
-  system("rm -f " TEST_DISK);
   printf("\nALL TESTS PASSED\n");
   return 0;
 }

@@ -2,6 +2,7 @@
  Filename: test_f_opendir.c
  Test f_opendir
  Expected:
+Formatting TEST_DISK - 1MB (2048 blocks)
 PASS: f_opendir returns valid fd on root
 PASS: f_opendir returns valid fd on subdirectory
 PASS: f_opendir returns -1 for NULL vnode
@@ -29,13 +30,13 @@ int main() {
     return 1;
   }
 
-  // valid directory: root 
+  // root directory
   vfd_t fd = f_opendir(fs_root);
   assert(fd >= 0);
   printf("PASS: f_opendir returns valid fd on root\n");
   f_closedir(fs_root, fd);
 
-  // valid directory: subdirectory 
+  // subdirectory correctly created
   assert(f_mkdir(fs_root, "docs") == 0);
   vnode_t *docs = find_child(fs_root, "docs");
   assert(docs != NULL);
@@ -64,7 +65,6 @@ int main() {
   printf("PASS: f_opendir sets ENOTDIR for file vnode\n");
 
   cleanup_fs();
-  system("rm -f " TEST_DISK);
   printf("\nALL TESTS PASSED\n");
   return 0;
 }
