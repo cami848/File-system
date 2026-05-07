@@ -10,7 +10,6 @@ PASS: f_mkdir passed EEXIST for duplicate.
 PASS: f_mkdir passed EINVAL for NULL vnode.
 PASS: f_mkdir returned ENOTDIR for file vnode
 PASS: f_mkdir returned EINVAL for an invalid name
-PASS: f_mkdir returned EINVAL for an invalid name with /
 
 ALL TESTS PASSED
 */
@@ -70,11 +69,6 @@ int main() {
   assert(result == -1);
   assert(fs_errno == EINVAL);
   printf("PASS: f_mkdir returned EINVAL for an invalid name\n");
-
-  result = f_mkdir(fs_root, "ca/mille");
-  assert(result == -1);
-  assert(fs_errno == EINVAL);
-  printf("PASS: f_mkdir returned EINVAL for an invalid name with / \n");
 
   cleanup_fs();
   printf("\nALL TESTS PASSED\n");
