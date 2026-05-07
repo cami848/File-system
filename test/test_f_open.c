@@ -7,10 +7,10 @@ PASS: f_open succeeded in creating a new file
 PASS: f_open succeeded in returning EINVAL for no parent node.
 PASS: f_open succeeded in returning EINVAL for null filename
 PASS: f_open succeeded in opening an existing file
-PASS: f_open succeeded in returning EEXIST for calling O_CREAT on an existing
-file PASS: f_open returned ENOENT for missing file without O_CREAT PASS: f_open
-returned EISDIR when filename is a directory PASS: f_open returned ENOTDIR when
-vnode is a file
+PASS: f_open succeeded in returning EEXIST for calling O_CREAT on an existing file
+PASS: f_open returned ENOENT for missing file without O_CREAT
+PASS: f_open returned EISDIR when filename is a directory 
+PASS: f_open returned ENOTDIR when vnode is a file
 
 ALL TESTS PASSED
 */
