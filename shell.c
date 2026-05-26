@@ -920,7 +920,7 @@ int main(int argc, char *argv[]) {
         inode_t inode;
         read_inode(vnode->inode, &inode);
         uint32_t old_mode = inode.mode;
-        uint32_t new_mode = atoi(cmd.cmd1_argv[1]);
+        uint32_t new_mode = strtol(cmd.cmd1_argv[1], NULL, 8);
         inode.mode = (old_mode & __S_IFMT) | new_mode;
         vnode->permissions = inode.mode;
         write_inode(vnode->inode, &inode);
