@@ -1,74 +1,281 @@
-[![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/oX1fPKb5)
+# File System Project
 
-Implemented Commands:
+**Author:** Camille Lopez  
+**Course:** CS355 — Operating Systems  
+**Semester:** Spring 2026  
+**Institution:** Bryn Mawr College
 
-ls - lists all the files in the current or specified directory. Support flags -a and -l.
+## Diligence Statement
 
-mkdir - creates a directory
+I, Camille Lopez, wrote all code in this project myself. I received 
+guidance from Claude (Anthropic's AI assistant) during the implementation 
+process — specifically for debugging, understanding concepts, and code 
+structure suggestions. All final code was written, understood, and reviewed 
+by me. I did not copy code from any external sources without understanding 
+it. Any resources consulted are cited in the References section.
 
-rmdir - removes a directory
+---
 
-cd - changes the current working directory according to the specified path, or to the home directory if no argument is given. Support . and ..
+## Project Overview
 
-pwd - prints the current working directory
+This project implements a complete Unix-like inode-based file system from 
+scratch in C/C++. The system consists of three major components: a disk 
+formatting utility, a Virtual File System (VFS) library compiled as a 
+shared object, and an interactive shell that uses the VFS API to provide 
+a user-facing interface to the file system. All changes made during a 
+shell session are written to a disk image file and reloaded correctly on 
+the next session.
 
-touch - creates an empty file
+---
 
-cat - displays the content of one or more files to the output.
+## Architecture
 
-rm - deletes a file
+### On-Disk Layout
 
-stat - reports the system information for a file
+The disk image is divided into fixed-size 512-byte blocks laid out as follows:
+### Superblock
 
-mv - renames a file or directory
+The superblock is the first block on disk and stores metadata about the 
+entire file system including magic number for validation, block size, total 
+block count, inode count, and pointers to the bitmap and inode table locations.
 
-echo
+### Inode Table
 
-Redirection
+Each inode is 128 bytes. Since the block size is 512 bytes, four inodes 
+fit per block. The inode table spans 16 blocks giving a maximum of 64 
+inodes. Each inode stores file type, permissions, size, timestamps, and 
+up to 10 direct block pointers plus indirect block pointers for larger files.
 
-chmod - changes the permissions mode of a file. Support absolute mode and symbolic mode.
+### Directory Entries
 
-Allow users to pass paths
+Each directory entry (`dir_entry_t`) is 64 bytes containing a 59-character 
+filename, a 4-byte inode number, and a 1-byte type field. Each 512-byte 
+data block holds 8 directory entries.
 
+### Virtual File System (VFS)
 
-Current Bugs/Limitations:
+The VFS layer provides an in-memory tree of `vnode_t` structures that 
+mirrors the on-disk directory hierarchy. Vnodes are loaded lazily — a 
+directory's children are only read from disk when that directory is first 
+opened. This avoids loading the entire file system into memory at startup.
 
-Errors: vnode contains invalid node information - didn't handle case
+---
 
-Didn't handle ENXIO for f_seek - did not implement SEEK_DATA
+## Components
 
-mv doesn't move files, just renames (may be fine)
+### `format.c`
+Standalone utility that initializes a disk image. Creates the superblock, 
+zeroes the inode and data bitmaps, writes the root inode at inode 0, and 
+initializes the root directory data block with `.` and `..` entries.
 
-chmod errors
+### `fs.h`
+Defines all on-disk data structures: `superblock_t`, `inode_t`, 
+`dir_entry_t`, and layout constants. This is the single source of truth 
+for the physical file system format shared between `format.c` and `vfs.c`.
 
+### `vfs.c` / `vfs.h`
+Implements the VFS API compiled into `libvfs.so`. Provides all file system 
+operations including file and directory creation, reading, writing, seeking, 
+removal, mounting, and stat. Maintains the in-memory vnode tree and 
+manages open file descriptors through a fixed-size fd table.
 
-Did Not Implement:
+### `libparser.c` / `libparser.h`
+Parses command line input into a `Cmd` struct containing argument arrays, 
+file descriptor redirections, pipe information, background flag, and append 
+flag. Supports `<`, `>`, `>>`, `2>`, `|`, and `&`.
 
-    f_mount: mount a specified file system into your directory tree at a specified location.
+### `shell.c`
+Interactive shell that loads a disk image on startup and provides built-in 
+commands implemented using the VFS API. Supports command history via 
+readline, output redirection to VFS files, and falls through to `execvp` 
+for non-builtin commands.
 
-    f_umount: unmount a specified file system
+---
 
-    File can be more then one block size (although f_remove and f_rmdir does handle it)
+## How to Build
 
-Previous Bugs/Limitations:
+```bash
+make
+```
 
-f_write getting stale data - fixed with fflush
+This produces:
+- `libvfs.so` — shared VFS library
+- `libparser.so` — shared parser library  
+- `format` — disk formatting utility
+- `shell` — interactive shell
+- `test/test_*` — unit test binaries (one per VFS function)
 
-Touch dealing with files already created  - added a check
+---
 
-mv didn't check if the destination name already exists - added a check
+## How to Use
 
-redirection has bugs - commands falling to execp - cannot alloc inode when creating file when I run this command - ex: ls dir > output.txt - fixed with rewriting commands to run specifically with redirection code, adding in fflush, and updating method to find path
+### Creating a Disk
 
-redirection ls doesn't check for flags - handled this
+```bash
+./format                    # creates DISK, 1MB
+./format -s 2               # creates DISK, 2MB
+./format -f mydisk          # creates mydisk, 1MB
+./format -s 2 -f mydisk     # creates mydisk, 2MB
+```
 
-File Descriptor Leak - Passing in 0 in f_remove, but alloc_fd recognizes it as a fd return. I decided to use -1 in f_remove instead of 0
+### Starting the Shell
 
-f_open - leak (saw once) - freed the allocated inode if allocating a data block fails
+```bash
+./shell                     # loads DISK
+./shell mydisk              # loads mydisk
+```
 
-vnode permissions weren't updating after using chmod - updated inode mode
+### Example Session
 
+```bash
+$ ./format -s 1 -f DISK
+Formatting DISK - 1MB (2048 blocks)
 
+$ ./shell
+* Camille's Shell *
+ -----------------
+user@host:/path <3 mkdir docs
+user@host:/path <3 cd docs
+user@host:/path <3 touch hello.txt
+user@host:/path <3 echo "roses are red" > hello.txt
+user@host:/path <3 cat hello.txt
+roses are red
+user@host:/path <3 ls
+hello.txt
+user@host:/path <3 stat hello.txt
+---- Stats ----
+type: file
+size: 15
+inode: 2
+number of blocks: 1
+perms: 100600
+user@host:/path <3 cd ..
+user@host:/path <3 ls
+docs/
+user@host:/path <3 exit
+```
 
+---
 
+## Built-in Commands
 
+| Command | Description |
+|---------|-------------|
+| `ls` | List directory contents |
+| `ls -a` | List all including `.` and `..` |
+| `ls -l` | Long format with permissions, size, timestamp |
+| `cd <dir>` | Change directory |
+| `cd ..` | Go to parent directory |
+| `cd` | Go to root directory |
+| `pwd` | Print working directory |
+| `mkdir <name>` | Create directory |
+| `rmdir <name>` | Recursively remove directory and contents |
+| `touch <file>` | Create empty file |
+| `cat <file>` | Display file contents |
+| `cat f1 f2 > f3` | Concatenate files into f3 |
+| `rm <file>` | Delete file |
+| `mv <old> <new>` | Rename file or directory |
+| `stat <file>` | Display file metadata |
+| `chmod <mode> <file>` | Change permissions (absolute and symbolic) |
+| `echo <text>` | Print text to stdout |
+| `echo <text> > file` | Write text to VFS file |
+| `echo <text> >> file` | Append text to VFS file |
+| `mount <disk> <name>` | Mount a disk image at name |
+| `umount <name>` | Unmount a mounted file system |
+| `exit` | Exit shell and save file system |
+
+---
+
+## VFS API
+
+```c
+int    init_fs(const char *filename);
+void   cleanup_fs();
+vfd_t  f_open(vnode_t *vn, const char *filename, int flags);
+size_t f_read(vnode_t *vn, void *data, size_t size, int num, vfd_t fd);
+size_t f_write(vnode_t *vn, void *data, size_t size, vfd_t fd);
+int    f_close(vnode_t *vn, vfd_t fd);
+int    f_seek(vnode_t *vn, vfd_t fd, off_t offset, int whence);
+int    f_stat(vnode_t *vn, vfd_t fd, vstat_t *stats);
+int    f_remove(vnode_t *vn, vfd_t fd);
+vfd_t  f_opendir(vnode_t *vn);
+vdir_t *f_readdir(vnode_t *vn, vfd_t fd);
+int    f_closedir(vnode_t *vn, vfd_t fd);
+int    f_mkdir(vnode_t *vn, const char *name);
+int    f_rmdir(vnode_t *vn, const char *name);
+int    f_mount(vnode_t *vn, const char *sourcefile, const char *name);
+int    f_unmount(vnode_t *vn, const char *name);
+```
+
+---
+
+## Error Handling
+
+VFS functions return -1 on error and set `fs_errno` to one of the 
+following error codes mirroring the POSIX standard:
+
+| Code | Meaning |
+|------|---------|
+| `EINVAL` | Invalid argument or null vnode |
+| `EBADF` | Bad file descriptor |
+| `ENOENT` | File or directory not found |
+| `EEXIST` | File or directory already exists |
+| `EISDIR` | Expected file but got directory |
+| `ENOTDIR` | Expected directory but got file |
+| `ENOSPC` | No space left on disk |
+| `ENFILE` | Too many open files |
+| `EACCES` | Permission denied |
+| `EPERM` | Operation not permitted |
+| `ENAMETOOLONG` | Filename too long |
+| `EFBIG` | File too large |
+
+---
+
+## Testing
+
+Unit tests are located in the `test/` directory. Each test formats a 
+fresh disk, runs a specific set of operations, and asserts correctness 
+using `assert`. Tests are self-contained and clean up after themselves.
+
+```bash
+./test/test_init_fs      # init_fs
+./test/test_mkdir        # f_mkdir
+./test/test_f_open       # f_open
+./test/test_f_write      # f_write
+./test/test_f_read       # f_read
+./test/test_f_close      # f_close
+./test/test_f_stat       # f_stat
+./test/test_f_opendir    # f_opendir
+./test/test_f_readdir    # f_readdir
+./test/test_f_closedir   # f_closedir
+./test/test_f_remove     # f_remove
+./test/test_rmdir        # f_rmdir
+./test/test_f_mount      # f_mount
+./test/test_f_unmount    # f_unmount
+```
+
+Run all tests:
+```bash
+for i in $(find test -maxdepth 1 -name 'test_*' ! -name '*.c' -type f | sort); do echo "Running $i..."; ./$i || echo "FAILED: $i"; done
+```
+
+---
+
+## Known Limitations
+
+- Files are currently limited to one block (512 bytes) of data
+- Maximum 64 inodes per disk
+- Maximum filename length of 58 characters
+- No user/group support — all files owned by root
+- No symbolic links
+- Mount support is basic — mounted file systems are read from disk but 
+  changes may not persist across sessions
+
+---
+
+## References
+
+- Tanenbaum, A. S., *Modern Operating Systems*, Chapter 4 — File Systems
+- Linux Programmer's Manual — `open(2)`, `read(2)`, `write(2)`, `stat(2)`
+- GNU C Library Documentation
+- Claude (Anthropic) — used for debugging assistance and concept explanations

@@ -424,8 +424,8 @@ int main(int argc, char *argv[]) {
               } else {
                 suffix = "";
               }
-              printf(" %s %s %5u %s %s%s\n", uname, gname, inode.size,
-                     timebuf, entry->filename, suffix);
+              printf(" %s %s %5u %s %s%s\n", uname, gname, inode.size, timebuf,
+                     entry->filename, suffix);
               vdir_t *prev = entry;
               entry = f_readdir(ls_dir, lfd);
               free(prev);
@@ -679,7 +679,8 @@ int main(int argc, char *argv[]) {
           fprintf(stderr, "mv: %s not found.\n", cmd.cmd1_argv[1]);
           goto free;
         }
-        vnode_t *dest = find_child(parent_dir(cmd.cmd1_argv[2]), path_name(cmd.cmd1_argv[2]));
+        vnode_t *dest = find_child(parent_dir(cmd.cmd1_argv[2]),
+                                   path_name(cmd.cmd1_argv[2]));
         if (dest != NULL) {
           fprintf(stderr, "mv: %s already exists.\n", cmd.cmd1_argv[2]);
           goto free;
@@ -927,7 +928,28 @@ int main(int argc, char *argv[]) {
         goto free;
       }
     }
+    
+    if (strcmp(cmd.cmd1_argv[0], "mount") == 0) {
+      if (cmd.cmd1_argv[1] == NULL || cmd.cmd1_argv[2] == NULL) {
+        fprintf(stderr, "mount: usage: mount <sourcefile> <mountpoint>\n");
+        goto free;
+      }
+      if (f_mount(fs_cwd, cmd.cmd1_argv[1], cmd.cmd1_argv[2]) < 0) {
+        fprintf(stderr, "mount: could not mount %s\n", cmd.cmd1_argv[1]);
+      }
+      goto free;
+    }
 
+    if (strcmp(cmd.cmd1_argv[0], "umount") == 0) {
+      if (cmd.cmd1_argv[1] == NULL) {
+        fprintf(stderr, "umount: missing mountpoint\n");
+        goto free;
+      }
+      if (f_unmount(fs_cwd, cmd.cmd1_argv[1]) < 0) {
+        fprintf(stderr, "umount: could not unmount %s\n", cmd.cmd1_argv[1]);
+      }
+      goto free;
+    }
     // Check if the first argument is "exit" to terminate the program
     if (strcmp(cmd.cmd1_argv[0], "exit") == 0) {
       free(history_copy);

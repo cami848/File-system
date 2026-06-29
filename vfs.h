@@ -40,6 +40,17 @@ typedef struct vdir {
   int valid; // 1 =  valid entry,  0 = end of directory
 } vdir_t;
 
+// mounted file systems table
+typedef struct {
+  char path[255];       // where it's mounted in the tree
+  vnode_t *mount_point; // vnode where it's mounted
+  FILE *mount_disk;     // disk file for this fs
+  vnode_t *root;        // root of mounted fs
+} mount_entry_t;
+
+#define MAX_MOUNTS 8
+extern mount_entry_t mounts[MAX_MOUNTS];
+
 extern vnode_t *fs_cwd;
 
 int load_tree(vnode_t *parent);

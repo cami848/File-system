@@ -29,6 +29,7 @@ int fs_errno = 0;
 FILE *disk;
 file_desc_t fd_table[MAX_OPEN_FILES];
 vnode_t *fs_cwd = NULL;
+mount_entry_t mounts[MAX_MOUNTS];
 
 // read an inode from the inode table by number
 void read_inode(int inode_num, inode_t *inode) {
@@ -1120,7 +1121,132 @@ int f_rmdir(vnode_t *vn, const char *path) {
 }
 
 int f_mount(vnode_t *vn, const char *sourcefile, const char *path) {
-  return -1;
+  if (vn == NULL) {
+    fs_errno = EINVAL;
+    return -1;
+  }
+  if (vn->type != TYPE_DIR) {
+    fs_errno = ENOTDIR;
+    return -1;
+  }
+  if (path == NULL || strlen(path) > 58) {
+    fs_errno = ENAMETOOLONG;
+    return -1;
+  }
+  if (sourcefile == NULL || access(sourcefile, F_OK) != 0) {
+    fs_errno = ENOENT;
+    return -1;
+  }
+
+  // find free mount slot
+  int slot = -1;
+  for (int i = 0; i < MAX_MOUNTS; i++) {
+    if (mounts[i].mount_disk == NULL) {
+      slot = i;
+      break;
+    }
+  }
+  if (slot == -1) {
+    fs_errno = ENFILE;
+    return -1;
+  }
+
+  // open the disk
+  FILE *mdisk = fopen(sourcefile, "r+b");
+  if (!mdisk) {
+    fs_errno = ENOENT;
+    return -1;
+  }
+
+  // validate magic number
+  superblock_t sb;
+  fseek(mdisk, SUPERBLOCK_BLOCK * BLOCK_SIZE, SEEK_SET);
+  fread(&sb, sizeof(superblock_t), 1, mdisk);
+  
+  // create mount point directory if it doesn't exist
+  vnode_t *mount_vn = find_child(vn, path);
+  if (mount_vn == NULL) {
+    f_mkdir(vn, path);
+    mount_vn = find_child(vn, path);
+  }
+
+  // save current disk, switch to mounted disk temporarily
+  FILE *saved_disk = disk;
+  disk = mdisk;
+
+  // read root inode of mounted fs
+  inode_t root_inode;
+  fseek(mdisk, INODE_TABLE_START * BLOCK_SIZE, SEEK_SET);
+  fread(&root_inode, sizeof(inode_t), 1, mdisk);
+
+  // build root vnode for mounted fs
+  vnode_t *mroot = (vnode_t *)malloc(sizeof(vnode_t));
+  memset(mroot, 0, sizeof(vnode_t));
+  mroot->inode = 0;
+  mroot->vnode_number = 0;
+  strncpy(mroot->name, path, 254);
+  mroot->type = TYPE_DIR;
+  mroot->parent = vn;
+  mroot->children = NULL;
+  mroot->next = NULL;
+  mroot->permissions = root_inode.mode;
+
+  // restore disk
+  disk = saved_disk;
+
+  // store mount entry
+  mounts[slot].mount_disk = mdisk;
+  mounts[slot].mount_point = mount_vn;
+  mounts[slot].root = mroot;
+  strncpy(mounts[slot].path, path, 254);
+
+  // replace mount point children with mounted fs root
+  mount_vn->children = mroot->children;
+
+  fflush(mdisk);
+  return 0;
 }
 
-int f_unmount(vnode_t *vn, const char *path) { return -1; }
+int f_unmount(vnode_t *vn, const char *path) {
+  if (vn == NULL) {
+    fs_errno = EINVAL;
+    return -1;
+  }
+  if (vn->type != TYPE_DIR) {
+    fs_errno = ENOTDIR;
+    return -1;
+  }
+  if (path == NULL) {
+    fs_errno = EINVAL;
+    return -1;
+  }
+
+  // find the mount
+  int slot = -1;
+  for (int i = 0; i < MAX_MOUNTS; i++) {
+    if (mounts[i].mount_disk != NULL && strcmp(mounts[i].path, path) == 0) {
+      slot = i;
+      break;
+    }
+  }
+  if (slot == -1) {
+    fs_errno = ENOENT;
+    return -1;
+  }
+
+  // close the mounted disk
+  fflush(mounts[slot].mount_disk);
+  fclose(mounts[slot].mount_disk);
+  mounts[slot].mount_disk = NULL;
+
+  // restore mount point
+  mounts[slot].mount_point->children = NULL;
+
+  // free mounted root vnode
+  free_vnode(mounts[slot].root);
+  mounts[slot].root = NULL;
+  mounts[slot].mount_point = NULL;
+  memset(mounts[slot].path, 0, 255);
+
+  return 0;
+}

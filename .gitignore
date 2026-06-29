@@ -1,7 +1,14 @@
 shell
 format
+libparser
 test/create
+test/test_*
+!test/test_*.c
 *.so
+# Disk images
+DISK
+TEST_DISK
+MOUNT_DISK
 # Prerequisites
 *.d
 
