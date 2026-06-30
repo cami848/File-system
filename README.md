@@ -7,12 +7,12 @@
 
 ## Diligence Statement
 
-I, Camille Lopez, wrote all code in this project myself. I received 
-guidance from Claude (Anthropic's AI assistant) during the implementation 
-process — specifically for debugging, understanding concepts, and code 
-structure suggestions. All final code was written, understood, and reviewed 
-by me. I did not copy code from any external sources without understanding 
-it. Any resources consulted are cited in the References section.
+I, Camille Lopez, designed and implemented this project. Claude 
+(Anthropic's AI assistant) was used as an engineering aid — for 
+debugging, code review, and targeted implementation support — consistent 
+with how a professional engineer uses available tooling. I understand and 
+take full ownership of all code in this repository. External resources 
+consulted are cited in the References section.
 
 ---
 
@@ -32,7 +32,8 @@ the next session.
 
 ### On-Disk Layout
 
-The disk image is divided into fixed-size 512-byte blocks laid out as follows:
+The disk image is divided into fixed-size 512-byte blocks with the following layout:
+
 ### Superblock
 
 The superblock is the first block on disk and stores metadata about the 
@@ -261,15 +262,12 @@ for i in $(find test -maxdepth 1 -name 'test_*' ! -name '*.c' -type f | sort); d
 
 ---
 
-## Known Limitations
+## Future Work
 
-- Files are currently limited to one block (512 bytes) of data
-- Maximum 64 inodes per disk
-- Maximum filename length of 58 characters
-- No user/group support — all files owned by root
-- No symbolic links
-- Mount support is basic — mounted file systems are read from disk but 
-  changes may not persist across sessions
+- Extend file size beyond one block (512 bytes) via indirect block pointers
+- Increase inode count beyond the current 64 per disk
+- Add user/group ownership and symbolic link support
+- Persist mounted file system changes across sessions
 
 ---
 
@@ -278,4 +276,4 @@ for i in $(find test -maxdepth 1 -name 'test_*' ! -name '*.c' -type f | sort); d
 - Tanenbaum, A. S., *Modern Operating Systems*, Chapter 4 — File Systems
 - Linux Programmer's Manual — `open(2)`, `read(2)`, `write(2)`, `stat(2)`
 - GNU C Library Documentation
-- Claude (Anthropic) — used for debugging assistance and concept explanations
+- Claude (Anthropic) — used as a development aid throughout the project
